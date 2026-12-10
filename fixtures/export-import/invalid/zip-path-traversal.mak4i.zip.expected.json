@@ -1,0 +1,10 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "errors": [
+    "container_invalid"
+  ],
+  "note": "A ZIP entry name with '..' segments; rejected before extraction."
+}

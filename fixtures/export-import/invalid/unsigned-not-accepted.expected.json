@@ -1,0 +1,10 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": false,
+  "errors": [
+    "authenticity_not_accepted"
+  ],
+  "note": "Unsigned package and the actor did not accept unauthenticated input."
+}

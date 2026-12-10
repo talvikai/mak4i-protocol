@@ -1,0 +1,10 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "invalid",
+  "accept_unauthenticated": false,
+  "errors": [
+    "authenticity_failed"
+  ],
+  "note": "Signature of another manifest; invalid always fails."
+}

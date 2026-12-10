@@ -1,0 +1,364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/import-report.schema.json",
+  "title": "Import report",
+  "description": "Result of an import or dry-run (MAK-0010 §3.12.2). Never contains record content or secrets. Architecture-defined.",
+  "x-mak4i-schema-version": "0.4.0",
+  "x-mak4i-status": "architecture",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "operation",
+    "outcome",
+    "package_digest",
+    "package_id",
+    "identity_mode",
+    "authenticity",
+    "findings"
+  ],
+  "properties": {
+    "import_id": {
+      "$ref": "common.schema.json#/$defs/nonEmptyString",
+      "description": "Present for an import; absent for a dry-run."
+    },
+    "operation": {
+      "enum": [
+        "import",
+        "dry_run"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed",
+        "pending"
+      ]
+    },
+    "package_digest": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "package_id": {
+      "type": "string",
+      "pattern": "^pkg_"
+    },
+    "identity_mode": {
+      "enum": [
+        "preserve",
+        "rehome"
+      ]
+    },
+    "authenticity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result",
+        "accepted_unauthenticated"
+      ],
+      "properties": {
+        "result": {
+          "enum": [
+            "verified",
+            "unsigned",
+            "untrusted",
+            "invalid"
+          ]
+        },
+        "kid": {
+          "type": "string"
+        },
+        "accepted_unauthenticated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "format_version": {
+      "type": "string"
+    },
+    "skipped_features": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+        "description": "Feature name (MAK-0010 §3.13). Defined in this revision: client-policies, audit-archive, mak0009-resources, mak0009-rules, mak0009-org-knowledge. Later revisions may add names, so importers must not reject an unknown name by schema: they apply §3.13.2."
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_organization_id",
+        "projects"
+      ],
+      "properties": {
+        "target_organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "create_organization": {
+          "type": "boolean"
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source_project_id",
+              "target_project_id",
+              "status",
+              "records",
+              "lineages",
+              "resolutions",
+              "open_conflicts",
+              "integrity_errors"
+            ],
+            "properties": {
+              "source_project_id": {
+                "$ref": "common.schema.json#/$defs/projectId"
+              },
+              "target_project_id": {
+                "$ref": "common.schema.json#/$defs/projectId"
+              },
+              "status": {
+                "enum": [
+                  "active",
+                  "archived"
+                ]
+              },
+              "records": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "lineages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resolutions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "open_conflicts": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/conflictId"
+                }
+              },
+              "integrity_errors": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "conflict_id_map": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "target"
+                  ],
+                  "properties": {
+                    "source": {
+                      "$ref": "common.schema.json#/$defs/conflictId"
+                    },
+                    "target": {
+                      "$ref": "common.schema.json#/$defs/conflictId"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "principal_map": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source_principal_id",
+              "mapping"
+            ],
+            "properties": {
+              "source_principal_id": {
+                "$ref": "common.schema.json#/$defs/principalId"
+              },
+              "mapping": {
+                "enum": [
+                  "unmapped",
+                  "existing",
+                  "new_deactivated"
+                ]
+              },
+              "target_principal_id": {
+                "$ref": "common.schema.json#/$defs/principalId"
+              }
+            }
+          }
+        },
+        "access_plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "grants_proposed",
+            "grants_applied"
+          ],
+          "properties": {
+            "grants_proposed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "grants_applied": {
+              "const": 0,
+              "description": "An import never applies a grant (§3.7.2)."
+            },
+            "client_policies_proposed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "client_policies_applied": {
+              "const": 0
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z_]+$",
+            "examples": [
+              "limits_exceeded",
+              "container_invalid",
+              "integrity_failed",
+              "authenticity_failed",
+              "authenticity_not_accepted",
+              "unsupported_format_version",
+              "unsupported_feature",
+              "package_invalid",
+              "secret_material_present",
+              "identity_collision",
+              "already_imported",
+              "access_denied",
+              "operation_pending",
+              "internal_error",
+              "integrity_finding_reproduced",
+              "external_reference_unresolved",
+              "optional_feature_skipped",
+              "vendor_field_dropped",
+              "effective_rules_differ"
+            ]
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/nonEmptyString"
+          },
+          "path": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/nonEmptyString"
+            }
+          }
+        }
+      }
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "findings": {
+            "contains": {
+              "properties": {
+                "severity": {
+                  "const": "error"
+                }
+              },
+              "required": [
+                "severity"
+              ]
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "findings": {
+            "items": {
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "warning",
+                    "info"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "A failed report carries at least one error; any other carries none."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "dry_run"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "import_id"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "import_id"
+        ]
+      }
+    }
+  ],
+  "patternProperties": {
+    "^x_[a-z0-9]+_[a-z0-9_]+$": {}
+  }
+}

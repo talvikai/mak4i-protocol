@@ -1,0 +1,82 @@
+{
+  "format": "mak4i-export",
+  "format_version": "1.0",
+  "protocol": {
+    "version": "0.4",
+    "profiles": [
+      "server-project-records"
+    ]
+  },
+  "package_id": "pkg_11111111-0000-4000-8000-000000000000",
+  "scope": "project",
+  "exported_at": "2026-12-10T12:00:00Z",
+  "snapshot": {
+    "as_of": "2026-12-10T12:00:00Z"
+  },
+  "exporter": {
+    "name": "fixture-builder",
+    "version": "0.1"
+  },
+  "source": {
+    "organization_id": "org_0b6f0d3e-2c1a-4f6e-9d42-7a1b2c3d4e5f",
+    "project_id": "prj_5a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e"
+  },
+  "projects": [
+    {
+      "path": "p0001",
+      "project_id": "prj_5a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e",
+      "counts": {
+        "records": 7,
+        "lineages": 6,
+        "resolutions": 1,
+        "grants": 2
+      }
+    }
+  ],
+  "features": [],
+  "required_features": [],
+  "files": [
+    {
+      "path": "directory/principals.jsonl",
+      "bytes": 993,
+      "sha256": "9db88455162e0420b006aa0ef215eba451317b6a5b2f60f1e1bb31186c3c22f6",
+      "media_type": "application/jsonl"
+    },
+    {
+      "path": "organization.json",
+      "bytes": 155,
+      "sha256": "810f4632bf4ff4a5acd819c2e5925d878851b765a87d77a7fb131336565afee6",
+      "media_type": "application/json"
+    },
+    {
+      "path": "projects/p0001/grants.jsonl",
+      "bytes": 484,
+      "sha256": "8f4ac53eb83d98f32cda5efc834a2daab57bc7d824288ac5f5ad7681959f5bdf",
+      "media_type": "application/jsonl"
+    },
+    {
+      "path": "projects/p0001/project.json",
+      "bytes": 244,
+      "sha256": "938d1aef2312cf0ad79d2557b5356f0b55316e73a95e834d963a947f26dd0a9f",
+      "media_type": "application/json"
+    },
+    {
+      "path": "projects/p0001/records.jsonl",
+      "bytes": 6324,
+      "sha256": "abb01ce727a7e4c0b5a8948c200b14acdb65d9d596bc2e08b45c1490c61899bc",
+      "media_type": "application/jsonl"
+    },
+    {
+      "path": "projects/p0001/resolutions.jsonl",
+      "bytes": 1302,
+      "sha256": "5d83da0593a400ef2cbc6ab2318f33e577416d53f7ebaf5c461e354ef7701741",
+      "media_type": "application/jsonl"
+    }
+  ],
+  "sensitivity": {
+    "contains_record_content": true,
+    "contains_personal_data": true
+  },
+  "external_references": [],
+  "integrity_findings": []
+}

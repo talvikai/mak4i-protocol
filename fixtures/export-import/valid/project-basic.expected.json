@@ -1,0 +1,13 @@
+{
+  "outcome": "succeeded",
+  "errors": [],
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "open_conflicts": [
+    "cfl_272cfd07959fd375c148e69ce913e625"
+  ],
+  "current_heads": 3,
+  "integrity_errors": 0,
+  "warnings": [],
+  "note": "Legacy lineage, open conflict, resolved conflict, unkeyed record; unsigned, accepted."
+}

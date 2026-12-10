@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/export-manifest.schema.json",
+  "title": "Export package manifest",
+  "description": "manifest.json of a MAK4I export package (MAK-0010 §3.3). Proposed, architecture-defined: no implementation may claim support.",
+  "x-mak4i-schema-version": "0.4.0",
+  "x-mak4i-status": "architecture",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "format_version",
+    "protocol",
+    "package_id",
+    "scope",
+    "exported_at",
+    "snapshot",
+    "source",
+    "projects",
+    "features",
+    "required_features",
+    "files",
+    "sensitivity"
+  ],
+  "properties": {
+    "format": {
+      "const": "mak4i-export"
+    },
+    "format_version": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*\\.(0|[1-9][0-9]*)$",
+      "description": "Package format version MAJOR.MINOR (MAK-0010 §3.13). Not a protocol release."
+    },
+    "protocol": {
+      "$ref": "common.schema.json#/$defs/protocolInfo"
+    },
+    "package_id": {
+      "type": "string",
+      "pattern": "^pkg_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "scope": {
+      "enum": [
+        "organization",
+        "project"
+      ]
+    },
+    "exported_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "as_of"
+      ],
+      "properties": {
+        "as_of": {
+          "$ref": "common.schema.json#/$defs/timestamp",
+          "description": "The point in time the package is equivalent to (§3.4.6)."
+        }
+      }
+    },
+    "exporter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "common.schema.json#/$defs/nonEmptyString"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "description": "Informational; never used for authorization."
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization_id"
+      ],
+      "properties": {
+        "organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/projectId"
+        },
+        "instance_name": {
+          "type": "string",
+          "description": "Informational."
+        }
+      }
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "project_id",
+          "counts"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^p[0-9]{4}$"
+          },
+          "project_id": {
+            "$ref": "common.schema.json#/$defs/projectId"
+          },
+          "change_sequence": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Project change-feed watermark of the snapshot (server-change-feed only)."
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "records",
+              "lineages",
+              "resolutions",
+              "grants"
+            ],
+            "properties": {
+              "records": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "lineages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resolutions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "grants": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "client_policies": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resources": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resource_groups": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "artifact_pins": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "features": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+        "description": "Feature name (MAK-0010 §3.13). Defined in this revision: client-policies, audit-archive, mak0009-resources, mak0009-rules, mak0009-org-knowledge. Later revisions may add names, so importers must not reject an unknown name by schema: they apply §3.13.2."
+      }
+    },
+    "required_features": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+        "description": "Feature name (MAK-0010 §3.13). Defined in this revision: client-policies, audit-archive, mak0009-resources, mak0009-rules, mak0009-org-knowledge. Later revisions may add names, so importers must not reject an unknown name by schema: they apply §3.13.2."
+      },
+      "description": "Subset of features an importer must implement (§3.13). The subset rule is checked by importers, not by this schema."
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "bytes",
+          "sha256",
+          "media_type"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(organization\\.json|directory/principals\\.jsonl|audit/admin-events\\.jsonl|org/distributable-artifacts\\.jsonl|projects/p[0-9]{4}/(project\\.json|records\\.jsonl|resolutions\\.jsonl|grants\\.jsonl|client-policies\\.jsonl|resources\\.jsonl|resource-groups\\.jsonl|artifact-pins\\.jsonl))$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          },
+          "media_type": {
+            "enum": [
+              "application/json",
+              "application/jsonl"
+            ]
+          }
+        }
+      }
+    },
+    "sensitivity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contains_record_content",
+        "contains_personal_data"
+      ],
+      "properties": {
+        "contains_record_content": {
+          "type": "boolean"
+        },
+        "contains_personal_data": {
+          "type": "boolean"
+        }
+      }
+    },
+    "external_references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "principal",
+              "organization_artifact",
+              "project"
+            ]
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/nonEmptyString"
+          }
+        }
+      }
+    },
+    "integrity_findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "project_path",
+          "kind",
+          "lineage_id"
+        ],
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "pattern": "^p[0-9]{4}$"
+          },
+          "kind": {
+            "enum": [
+              "zero_active",
+              "multiple_active",
+              "dangling_pointer"
+            ]
+          },
+          "lineage_id": {
+            "$ref": "common.schema.json#/$defs/artifactId"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "project"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "source": {
+            "required": [
+              "organization_id",
+              "project_id"
+            ]
+          },
+          "projects": {
+            "minItems": 1,
+            "maxItems": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "source": {
+            "not": {
+              "required": [
+                "project_id"
+              ]
+            }
+          }
+        }
+      },
+      "description": "A project package names its project and holds exactly one."
+    }
+  ],
+  "patternProperties": {
+    "^x_[a-z0-9]+_[a-z0-9_]+$": {}
+  }
+}

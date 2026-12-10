@@ -339,6 +339,7 @@ not this future object.
 | MAK-0007 | Registry API Contract | Draft (In Progress) |
 | MAK-0008 | MCP Binding and Authorization | Draft |
 | MAK-0009 | Knowledge Scopes, Resources and Rule Inheritance | Draft |
+| MAK-0010 | Portable Export and Import (proposed) | Draft (In Progress) |
 
 ---
 

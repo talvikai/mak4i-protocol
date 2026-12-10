@@ -1,0 +1,10 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "errors": [
+    "unsupported_format_version"
+  ],
+  "note": "Unknown format MAJOR."
+}

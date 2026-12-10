@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/export-organization.schema.json",
+  "title": "Exported organization",
+  "description": "organization.json of an export package (MAK-0010 §3.5). Architecture-defined.",
+  "x-mak4i-schema-version": "0.4.0",
+  "x-mak4i-status": "architecture",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization_id",
+    "name",
+    "status"
+  ],
+  "properties": {
+    "organization_id": {
+      "$ref": "common.schema.json#/$defs/organizationId"
+    },
+    "name": {
+      "$ref": "common.schema.json#/$defs/nonEmptyString"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "suspended"
+      ]
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "patternProperties": {
+    "^x_[a-z0-9]+_[a-z0-9_]+$": {}
+  }
+}

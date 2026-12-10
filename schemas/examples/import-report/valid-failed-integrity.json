@@ -1,0 +1,20 @@
+{
+  "import_id": "imp_7d1c9a40-2b3e-4f5a-8c6d-9e0f1a2b3c4e",
+  "operation": "import",
+  "outcome": "failed",
+  "package_digest": "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
+  "package_id": "pkg_11111111-0000-4000-8000-000000000000",
+  "identity_mode": "preserve",
+  "authenticity": {
+    "result": "unsigned",
+    "accepted_unauthenticated": true
+  },
+  "findings": [
+    {
+      "severity": "error",
+      "code": "integrity_failed",
+      "message": "projects/p0001/records.jsonl: SHA-256 mismatch.",
+      "path": "projects/p0001/records.jsonl"
+    }
+  ]
+}

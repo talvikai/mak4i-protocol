@@ -6,7 +6,24 @@ implementation's release version.
 
 ## Unreleased
 
-Nothing yet.
+### Proposed, not approved: MAK-0010 Portable Export and Import
+Draft (In Progress) for owner review; changes no v0.4 behavior and is not
+part of any release until a maintainer approves and tags it.
+- New standard [MAK-0010](standards/MAK-0010.md) (number provisional):
+  portable package format (ZIP + JSON Lines, manifest with SHA-256 per
+  entry, optional detached JWS signature), organization- and project-level
+  export and import, `preserve` / `rehome` identity modes, inert access
+  plan (imported grants never take effect by themselves), secrets
+  exclusion, dry-run, atomic import and failure semantics, feature-based
+  compatibility. Open items EI-O1–EI-O9.
+- **Additive, architecture-defined schemas:** `export-manifest`,
+  `export-organization`, `export-project`, `import-report`, with examples.
+- **Fixtures:** `fixtures/export-import/` (5 valid, 11 invalid packages),
+  built and checked by `scripts/export_fixtures.py`.
+- **Review record:** [docs/EXPORT_IMPORT_ASSESSMENT.md](docs/EXPORT_IMPORT_ASSESSMENT.md)
+  and [docs/EXPORT_IMPORT_HANDOFF.md](docs/EXPORT_IMPORT_HANDOFF.md).
+- Amendments it would need elsewhere (MAK-0004, MAK-0005, MAK-0006,
+  MAK-0008) are listed in MAK-0010 §6 and are not applied.
 
 ## v0.4 (Draft) — proposed in #18, not yet merged or tagged
 

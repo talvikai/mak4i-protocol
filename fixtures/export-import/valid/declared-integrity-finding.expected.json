@@ -1,0 +1,15 @@
+{
+  "outcome": "succeeded",
+  "errors": [],
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "open_conflicts": [
+    "cfl_272cfd07959fd375c148e69ce913e625"
+  ],
+  "current_heads": 3,
+  "integrity_errors": 1,
+  "warnings": [
+    "integrity_finding_reproduced"
+  ],
+  "note": "A source integrity error declared in the manifest is imported as found and reported, never repaired."
+}

@@ -1,0 +1,10 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "errors": [
+    "package_invalid"
+  ],
+  "note": "Packages hold settled state only (MAK-0010 §3.4.7)."
+}

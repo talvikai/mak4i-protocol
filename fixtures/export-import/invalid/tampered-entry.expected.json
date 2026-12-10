@@ -1,0 +1,10 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "errors": [
+    "integrity_failed"
+  ],
+  "note": "Same length, different bytes: SHA-256 mismatch."
+}
