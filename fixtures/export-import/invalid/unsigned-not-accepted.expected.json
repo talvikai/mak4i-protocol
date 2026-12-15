@@ -3,6 +3,8 @@
   "warnings": null,
   "authenticity": "unsigned",
   "accept_unauthenticated": false,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
   "errors": [
     "authenticity_not_accepted"
   ],

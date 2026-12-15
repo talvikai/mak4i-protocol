@@ -6,24 +6,51 @@ implementation's release version.
 
 ## Unreleased
 
-### Proposed, not approved: MAK-0010 Portable Export and Import
-Draft (In Progress) for owner review; changes no v0.4 behavior and is not
-part of any release until a maintainer approves and tags it.
-- New standard [MAK-0010](standards/MAK-0010.md) (number provisional):
-  portable package format (ZIP + JSON Lines, manifest with SHA-256 per
-  entry, optional detached JWS signature), organization- and project-level
-  export and import, `preserve` / `rehome` identity modes, inert access
-  plan (imported grants never take effect by themselves), secrets
-  exclusion, dry-run, atomic import and failure semantics, feature-based
-  compatibility. Open items EI-O1–EI-O9.
-- **Additive, architecture-defined schemas:** `export-manifest`,
-  `export-organization`, `export-project`, `import-report`, with examples.
-- **Fixtures:** `fixtures/export-import/` (5 valid, 12 invalid packages),
-  built and checked by `scripts/export_fixtures.py`.
-- **Review record:** [docs/EXPORT_IMPORT_ASSESSMENT.md](docs/EXPORT_IMPORT_ASSESSMENT.md)
-  and [docs/EXPORT_IMPORT_HANDOFF.md](docs/EXPORT_IMPORT_HANDOFF.md).
-- Amendments it would need elsewhere (MAK-0004, MAK-0005, MAK-0006,
-  MAK-0008) are listed in MAK-0010 §6 and are not applied.
+### Proposed for v0.4, not approved: MAK-0010 Portable Export and Import
+Owner decisions OD-1–OD-20 of 2026-12-15 (Talvik MAK4I `MAK-0010-OD-1`…`20`)
+fold MAK-0010 into v0.4 before its tag (OD-17). This entry moves into the
+v0.4 section when the owner approves MAK-0010 r0.2. Decision record:
+[docs/MAK-0010_CHANGE_PROPOSAL.md](docs/MAK-0010_CHANGE_PROPOSAL.md).
+- **New standard [MAK-0010](standards/MAK-0010.md)** r0.2, Draft (number
+  provisional):
+  - portable package (ZIP + JSON Lines, manifest with SHA-256 per entry,
+    optional detached JWS);
+  - organization- and project-level export by human owners only (OD-12),
+    and import into new destinations only (OD-2);
+  - `preserve` / `rehome` identity modes, with record identifiers always
+    kept (OD-3–OD-5);
+  - mandatory export precheck and dry-run with revalidation (OD-7);
+  - migration-scope write freeze with drain and safe lease recovery
+    (OD-6);
+  - signature policy and independent origin verification (OD-9);
+    encryption requirements (OD-10);
+  - mandatory audit history (OD-11); protocol-release precheck (OD-13);
+  - post-import validation and knowledge digest (OD-16); audited,
+    non-destructive rollback (OD-15);
+  - administrative CLI as the v1 interface (OD-18).
+  - Pending owner decisions: OD-21–OD-24.
+- **New optional profile `server-migration`** in CONFORMANCE.md: criteria
+  EX1–EX13 and IM1–IM25. No existing profile changes.
+- **Schemas** (no longer architecture-defined): `export-manifest`
+  (adds `audit` and `snapshot.freeze`), `export-organization`,
+  `export-project`, `import-report` (adds signature policy, origin
+  verification, `dry_run_id`, `validation`, `protocol_release`), and the
+  new `export-report`; with examples. `error.schema.json` lists the new
+  reasons.
+- **Amendments** (additive):
+  - MAK-0004 §A4.1 and §A7.6 (`rehome` conflict identifiers;
+    `resolution_id` unique within an implementation);
+  - MAK-0005 §A3.3 and §A8.1 (re-homed scope fields; restored versions);
+  - MAK-0006 §8.1, §8.2, §8.5 and §8.6 (owner-only export; operator
+    organization import; migration audit actions; frozen writes);
+  - MAK-0008 §9 (`operation_pending` reasons `scope_fenced` and
+    `import_pending`) and §14.3 (feed start after a `preserve` import; no
+    new event kind);
+  - GOVERNANCE (package format version is not a protocol version).
+- **Fixtures:** `fixtures/export-import/`, with 7 valid and 18 invalid
+  packages, built and checked by `scripts/export_fixtures.py`.
+- **Review documents:** [docs/MAK-0010_ARCHITECTURE_REVIEW.md](docs/MAK-0010_ARCHITECTURE_REVIEW.md),
+  [docs/EXPORT_IMPORT_ASSESSMENT.md](docs/EXPORT_IMPORT_ASSESSMENT.md).
 
 ## v0.4 (Draft) — proposed in #18, not yet merged or tagged
 

@@ -11,7 +11,12 @@
   "scope": "project",
   "exported_at": "2026-12-10T12:00:00Z",
   "snapshot": {
-    "as_of": "2026-12-10T12:00:00Z"
+    "as_of": "2026-12-10T12:00:00Z",
+    "freeze": {
+      "scope": "project",
+      "set_at": "2026-12-10T11:59:40Z",
+      "captured_at": "2026-12-10T12:00:00Z"
+    }
   },
   "exporter": {
     "name": "fixture-builder",
@@ -36,7 +41,21 @@
   ],
   "features": [],
   "required_features": [],
+  "audit": {
+    "included": 1,
+    "withheld": {
+      "instance_or_cross_organization": 0,
+      "other_project": 0
+    },
+    "redacted": 0
+  },
   "files": [
+    {
+      "path": "audit/admin-events.jsonl",
+      "bytes": 412,
+      "sha256": "1144840c1bd6e7558fd7e24fb3bdeb11f92c073ce261d71852322218f32e3a0b",
+      "media_type": "application/jsonl"
+    },
     {
       "path": "directory/principals.jsonl",
       "bytes": 993,

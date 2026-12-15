@@ -3,6 +3,8 @@
   "warnings": null,
   "authenticity": "invalid",
   "accept_unauthenticated": false,
+  "origin_digest": null,
+  "policy": "verified_or_origin_verified",
   "errors": [
     "authenticity_failed"
   ],

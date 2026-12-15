@@ -1,0 +1,13 @@
+{
+  "outcome": "succeeded",
+  "errors": [],
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
+  "open_conflicts": [],
+  "current_heads": 1,
+  "integrity_errors": 0,
+  "warnings": [],
+  "note": "Exported by a v0.3 implementation: client-supplied (legacy) identifiers and a pre-v0.4 subject key, imported as stored (OD-19)."
+}

@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/export-report.schema.json",
+  "title": "Export report",
+  "description": "Result of an export precheck or an export (MAK-0010 §3.12.2). Never contains record content or secrets.",
+  "x-mak4i-schema-version": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "operation",
+    "outcome",
+    "precheck_id",
+    "scope",
+    "source",
+    "actor",
+    "findings",
+    "created_at"
+  ],
+  "properties": {
+    "operation": {
+      "enum": [
+        "export_precheck",
+        "export"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed"
+      ]
+    },
+    "precheck_id": {
+      "type": "string",
+      "pattern": "^xpc_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "The precheck's own identifier; for an export, the precheck it executed (MAK-0010 §3.1.4)."
+    },
+    "export_id": {
+      "type": "string",
+      "pattern": "^exp_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Present for an export; absent for a precheck."
+    },
+    "scope": {
+      "enum": [
+        "organization",
+        "project"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization_id"
+      ],
+      "properties": {
+        "organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/projectId"
+        }
+      }
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal_id"
+      ],
+      "description": "The exporting owner (MAK-0010 §3.1.2). Never the operator.",
+      "properties": {
+        "principal_id": {
+          "$ref": "common.schema.json#/$defs/principalId"
+        }
+      }
+    },
+    "precheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pending_operations",
+        "estimated_bytes",
+        "valid_until"
+      ],
+      "properties": {
+        "pending_operations": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Pending operations that the export will settle (§3.4.7)."
+        },
+        "estimated_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "valid_until": {
+          "$ref": "common.schema.json#/$defs/timestamp",
+          "description": "At most 24 hours after the precheck (§3.1.4)."
+        }
+      }
+    },
+    "freeze": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "set_at"
+      ],
+      "description": "The migration-scope freeze (MAK-0010 §3.14).",
+      "properties": {
+        "scope": {
+          "enum": [
+            "organization",
+            "project"
+          ]
+        },
+        "set_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "captured_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "released_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package_id",
+        "package_digest",
+        "bytes",
+        "projects",
+        "records",
+        "audit_events"
+      ],
+      "properties": {
+        "package_id": {
+          "type": "string",
+          "pattern": "^pkg_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "package_digest": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "projects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "records": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "audit_events": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z_]+$",
+            "examples": [
+              "access_denied",
+              "precheck_required",
+              "operation_pending",
+              "drain_timeout",
+              "settle_failed",
+              "snapshot_invalidated",
+              "freeze_expired",
+              "limits_exceeded",
+              "internal_error",
+              "audit_events_withheld"
+            ]
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/nonEmptyString"
+          },
+          "path": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/nonEmptyString"
+            }
+          }
+        }
+      }
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "project"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "source": {
+            "required": [
+              "organization_id",
+              "project_id"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "source": {
+            "not": {
+              "required": [
+                "project_id"
+              ]
+            }
+          }
+        }
+      },
+      "description": "A project export names its project."
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "findings": {
+            "contains": {
+              "properties": {
+                "severity": {
+                  "const": "error"
+                }
+              },
+              "required": [
+                "severity"
+              ]
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "findings": {
+            "items": {
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "warning",
+                    "info"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "A failed report carries at least one error; any other carries none."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "export_precheck"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "export_id"
+              ]
+            },
+            {
+              "required": [
+                "freeze"
+              ]
+            },
+            {
+              "required": [
+                "package"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "export_id"
+        ]
+      },
+      "description": "A precheck sets no freeze and produces no package; an export has an export_id."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "export_precheck"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "precheck"
+        ]
+      },
+      "description": "A succeeded precheck reports what it checked."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "export"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "freeze",
+          "package"
+        ],
+        "properties": {
+          "freeze": {
+            "required": [
+              "scope",
+              "set_at",
+              "captured_at",
+              "released_at"
+            ]
+          }
+        }
+      },
+      "description": "A succeeded export captured under a freeze that was released, and produced a package."
+    }
+  ],
+  "patternProperties": {
+    "^x_[a-z0-9]+_[a-z0-9_]+$": {}
+  }
+}

@@ -11,7 +11,12 @@
   "scope": "organization",
   "exported_at": "2026-12-10T12:00:00Z",
   "snapshot": {
-    "as_of": "2026-12-10T12:00:00Z"
+    "as_of": "2026-12-10T12:00:00Z",
+    "freeze": {
+      "scope": "organization",
+      "set_at": "2026-12-10T11:59:40Z",
+      "captured_at": "2026-12-10T12:00:00Z"
+    }
   },
   "exporter": {
     "name": "fixture-builder",
@@ -46,17 +51,24 @@
     }
   ],
   "features": [
-    "client-policies",
-    "audit-archive"
+    "client-policies"
   ],
   "required_features": [
     "client-policies"
   ],
+  "audit": {
+    "included": 3,
+    "withheld": {
+      "instance_or_cross_organization": 1,
+      "other_project": 0
+    },
+    "redacted": 0
+  },
   "files": [
     {
       "path": "audit/admin-events.jsonl",
-      "bytes": 776,
-      "sha256": "3e0886f81317397a969fb20dcbe4f70e74221f1a6b9e62cad3f2f09786b15e52",
+      "bytes": 1197,
+      "sha256": "d8b75b1e41e4fe661055f948a637b00fa524de3b46c3e0fad1d4960684fa002f",
       "media_type": "application/jsonl"
     },
     {

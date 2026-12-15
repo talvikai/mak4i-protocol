@@ -1,491 +1,352 @@
-# Protocol change proposal: native organization and project migration (MAK-0010)
+# MAK-0010 change proposal and decision record (native organization and project migration)
 
-**Status: proposal for owner review, round 2 (2026-12-15).** Nothing here
-is approved, merged, released or implemented, and no production
-migration is proposed.
+**Status: review-ready draft, round 3 (2026-12-15), for the owner's
+review with Shivam on Friday 2026-12-18.** Owner decisions OD-1–OD-20
+are approved and applied. Nothing is merged, released or implemented, and
+no production migration is authorized.
 
 | Role | Who |
 |---|---|
 | Lead protocol architect | Claude |
-| Independent reviewer, then Reference implementer | Codex |
+| Independent protocol reviewer; Reference implementer after approval | Codex |
+| Technical review (Friday) | Shivam |
 | Final approval | The owner |
 
-The normative text is [MAK-0010](../standards/MAK-0010.md), §3.1–§3.19.
-This document explains it, lists every decision the owner must make, and
-gives the estimate.
+Normative text: [MAK-0010](../standards/MAK-0010.md) revision 0.2.
+Acceptance criteria: [CONFORMANCE.md](../CONFORMANCE.md#mak-0010-portable-export-and-import-migration-profile),
+profile `server-migration`. Architecture review for Friday:
+[MAK-0010_ARCHITECTURE_REVIEW.md](MAK-0010_ARCHITECTURE_REVIEW.md).
 
 Earlier documents on this branch, in order:
-1. [EXPORT_IMPORT_ASSESSMENT.md](EXPORT_IMPORT_ASSESSMENT.md) (findings
-   F1–F14);
-2. [EXPORT_IMPORT_HANDOFF.md](EXPORT_IMPORT_HANDOFF.md) (round 1);
-3. [NATIVE_MIG_001_WORKING_NOTES.md](NATIVE_MIG_001_WORKING_NOTES.md)
-   (gaps G1–G8).
+1. [EXPORT_IMPORT_ASSESSMENT.md](EXPORT_IMPORT_ASSESSMENT.md), findings
+   F1–F14;
+2. [EXPORT_IMPORT_HANDOFF.md](EXPORT_IMPORT_HANDOFF.md), round 1;
+3. [NATIVE_MIG_001_WORKING_NOTES.md](NATIVE_MIG_001_WORKING_NOTES.md),
+   gaps G1–G8;
+4. round 2 of this document (commit `c034704`), which set out options
+   and recommendations for OD-1–OD-20.
 
-This proposal supersedes their decision lists.
+This record supersedes their decision lists.
 
-## 0. Inputs and blockers
+## 0. Inputs
 
-**Reviewed:**
-- the protocol at `main` `6fb94a7` (v0.4 Draft, untagged): every standard,
-  every schema, the conformance criteria and governance;
-- the Reference at `main` `618ae8b` and `release/v2.1.0-rc.1`, read only.
-  Neither has export or import code. Inventory: assessment §3, F9–F11.
+**Talvik MAK4I, retrieved 2026-12-15.**
+- Connection: "MAK4I Enterprise", organization *Talvik*
+  (`org_eee1914a-d4f1-48e7-8329-fc2f0af7702b`), project *MAK4I*
+  (`prj_b3c14c18-b9f1-42a4-b5a7-930ed23231ea`).
+- Records read:
+  - `MAK-0010-OD-1` … `MAK-0010-OD-20`, all type `decision`, revision
+    1.0, active, recorded 2026-12-15 by the human owner principal; no open
+    conflicts;
+  - `MAK-GAP-002` (v2.0), `mak4i-native-export-import-reference-workstream-2026-12-13`
+    (v4.0), the work sequence `art_61ce98e0-…-v4`;
+  - Codex's `native-export-import-minimum-scope-and-estimate-2026-12-10`,
+    `native-export-import-reference-claude-coordination-handoff-2026-12-10`,
+    `talvik-native-transfer-draft-and-offline-evidence-2026-12-14` and
+    `codex-estimate-org-project-migration-protocol-and-reference-2026-12-14`.
+- These records could not be reached in round 2. They are reconciled in
+  §5 and §6.
 
-**Not retrievable from this session**, so not reflected here:
-- Talvik MAK4I records:
-  - `MAK-GAP-002`;
-  - `native-export-import-minimum-scope-and-estimate-2026-12-10`;
-  - `native-export-import-reference-claude-coordination-handoff-2026-12-10`;
-  - `mak4i-native-export-import-reference-workstream-2026-12-13`.
-- Why: the only MAK4I connection here is "MAK4I Enterprise", organization
-  *WD Technology Solutions LLC*. All five of its projects were checked by
-  lineage identifier, and none holds these records.
-- Consequences:
-  - the MIG-002 findings, Codex's minimum safe scope and Codex's four
-    outstanding decisions are **not** reconciled. §4.1 says how to
-    reconcile them;
-  - this proposal and its estimate are not yet recorded in Talvik MAK4I.
-    [MAK4I_RECORD_DRAFTS.md](MAK4I_RECORD_DRAFTS.md) has the records ready
-    to post.
+**Repositories.**
+- Protocol `main` `6fb94a7` (v0.4 Draft, untagged), branch
+  `proposal/export-import` (`c034704`). Round 3 is on branch
+  `proposal/mak-0010-owner-decisions`.
+- The Reference was not changed (OD-20).
 
-**GitHub checkpoints.** Push access to `talvikai/mak4i-protocol` was
-refused. The work is committed on the local feature branch
-`proposal/export-import`, and a git bundle and patch series are produced
-for handoff. Someone with access can push them unchanged.
+## 1. What round 3 changes
 
-## 1. What changes, by area
+- **MAK-0010 becomes a Draft proposed for v0.4** (OD-17). It is no longer
+  "In Progress". Its criteria form the optional profile `server-migration`
+  (EX1–EX13, IM1–IM25) in CONFORMANCE.md. Its schemas are no longer
+  architecture-defined.
+- **The amendments are applied**, not just listed:
+  - MAK-0004 §A4.1 and §A7.6;
+  - MAK-0005 §A3.3 and §A8.1;
+  - MAK-0006 §8.1, §8.2, §8.5 and §8.6;
+  - MAK-0008 §9 (reasons `scope_fenced`, `import_pending`) and §14.3;
+  - GOVERNANCE (versioning).
+- **Normative changes** follow each decision. §2 lists them, and §3 the
+  ones that override round 2.
+- **New schema `export-report`**, and changes to the manifest and import
+  report schemas, with 11 new schema examples (233 in total).
+- **25 fixture packages**, up from 17. Every one gives its documented
+  outcome, and the verifier now checks that the knowledge digest does not
+  change under re-homing.
+- **Four new owner decisions**, OD-21–OD-24, arise from applying the
+  approved ones (§4). Text that depends on them is marked *Pending* in
+  MAK-0010, and no criterion depends on it.
 
-Every change is additive. No v0.4 tool, input, output or error code
-changes. Amendments elsewhere are listed in MAK-0010 §6 and not applied
-yet.
+## 2. Approved owner decisions and how they are applied
 
-**1. Organization- and project-level export and import** (§3.1, §3.5,
-§3.6)
-- Owners export their organization or one of its projects. The operator
-  can export any organization, including a suspended one (offboarding).
-- Import always creates new projects, and for an organization import, a
-  new organization. Merging into existing projects is deferred.
-- Two identity modes: `preserve` keeps identifiers (recovery and
-  migration); `rehome` assigns new organization and project identifiers.
-- These are administrative operations. No MCP tool is added in v1.
+Every decision was approved on 2026-12-15 and is recorded in Talvik
+MAK4I as `MAK-0010-OD-n`.
 
-**2. Package format, schema and version compatibility** (§3.2, §3.3,
-§3.13; four schemas)
-- The package is a ZIP of JSON Lines entries plus `manifest.json`. Paths
-  never contain identifiers.
-- Entries reuse the existing schemas: records, resolutions, principals,
-  grants and client policies.
-- `format_version` is MAJOR.MINOR. Named features, with
-  `required_features`, let an importer refuse safely, or skip an optional
-  feature as a whole.
-- Data from older protocol releases is carried as stored.
+| OD | Decision | Applied in |
+|---|---|---|
+| 1 | Separate normative standard, MAK-0010 (number provisional); package format and administrative operations; binding deferred; vendor-neutral | MAK-0010 §1, §2 |
+| 2 | v1: organization import creates a new organization; project import creates a new project; no merge, overwrite or replacement | §2.2, §3.1.3, §3.6.2; IM21 |
+| 3 | Both `preserve` and `rehome`; collisions rejected, never overwritten | §3.6.1–§3.6.2 |
+| 4 | Every `artifact_id` and lineage reference kept verbatim in both modes; authored knowledge never modified; MAK-0005 §A8.1 amended | §3.6.3; MAK-0005 §A8.1; IM2 |
+| 5 | `rehome` rewrites `organization_id` and `project`, re-derives `conflict_id`, keeps originals; MAK-0005 §A3.3 amended | §3.6.4; MAK-0005 §A3.3; MAK-0004 §A4.1; IM2 |
+| 6 | Freeze scope equals migration scope (whole organization for an organization migration, including the control plane); drain existing writes, block new ones, verify settled before capture; unrelated scopes unaffected; `operation_pending` / `scope_fenced`; safe fence recovery; snapshot release distinct from cutover | §3.14, §3.17.1; MAK-0008 §9; EX8–EX10 |
+| 7 | Mandatory two-step migration: prechecks and dry-run, then execution with revalidation; dry-run changes nothing; owners get `identity_unavailable`, operator gets detail | §3.1.4, §3.11.3, §3.15.2; EX11, IM9, IM14, IM19 |
+| 8 | Non-secret metadata of pre-registered OAuth clients (feature `oauth-clients`); metadata-document clients map to themselves; nothing registered or granted automatically; no secret, hash or token | §3.16; IM16 |
+| 9 | Signatures optional in v1; integrity always checked; invalid fails; unsigned or untrusted packages need independently verified origin **and** explicit audited acceptance; stricter organization policy allowed; fail closed | §3.9.5–§3.9.6; IM6 |
+| 10 | No standard envelope; documented encrypted delivery; encrypted in transit and at rest; no plaintext in shared storage by default; keys separate; temporary files managed; customer key management supported | §3.8.4; EX13 |
+| 11 | Audit history migrates by default, preserved, immutable read-only archive, validated; migration audited; **no** `project.imported` event; separate system-managed migration metadata | §3.10, §3.11.7; MAK-0008 §14.3; EX12, IM23, IM24 |
+| 12 | Only organization owners export; operator, project administrators, members and agents have no independent export privilege; import authorization unchanged | §3.1.2–§3.1.3; MAK-0006 §8.1–§8.2; EX6 |
+| 13 | Separate `format_version`; exporter's protocol release in the manifest; GOVERNANCE note; prechecks validate format and protocol compatibility | §3.13.1, §3.13.6; GOVERNANCE; IM12 |
+| 14 | `resolution_id` unique within the implementation, never reused; persistent mapping of what each resolution involved; preserved through migration; collisions detected in prechecks; reuse the existing resolution schema | §3.6.7; MAK-0004 §A7.6; IM22 |
+| 15 | Rollback archives, never purges; staged data cleaned up safely; rollback audited (actor, reason, scope, time, outcome); post-import writes protected; controlled source reactivation | §3.17.3, §3.20 (pending OD-21); IM18, IM25 |
+| 16 | Per-project knowledge digest (RFC 8785, scope fields and derived conflict identifiers excluded); both modes; independent validation of records, resolutions, access configuration and audit; failure prevents completion and is audited | §3.18; IM17, IM20 |
+| 17 | MAK-0010 folded into v0.4 before its tag | §1; STANDARDS, SPEC, CONFORMANCE, CHANGELOG |
+| 18 | Administrative CLI is the v1 interface, open source in the Reference, enforcing owner-only export; no MCP tools or REST; logic independent of the interface | §3.21 |
+| 19 | Reference starts from its v0.3 baseline and must conform to v0.4; test v0.3 legacy data → v0.4 and v0.4 → v0.4; no manual knowledge change | §3.13.4, §5; IM13; fixture `valid/project-legacy-v0.3` |
+| 20 | Protocol first; owner and Shivam review on Friday 2026-12-18; Reference plan and estimate afterwards; no Reference authorization and no committed 2026-12-31 Reference scope | §5; this document §8 |
 
-**3. Context, governance, history, lineage and provenance** (§3.4, §3.6.3–6,
-§3.7.5, §3.10)
-- Every version is exported in every state, exactly as stored, including
-  legacy identifiers and pre-v0.4 subject keys.
-- Every completed or aborted resolution record is exported.
-- Open conflicts and integrity errors are recomputed by the importer,
-  never resolved or repaired.
-- Rules and enforcement travel as records.
-- The admin audit log can be included as a read-only archive.
-- Provenance is never rewritten. Source principals are linked to target
-  principals through a mapping.
+## 3. Where the owner overrode the round-2 recommendation
 
-**4. Identity, permissions and OAuth reconciliation** (§3.6, §3.7, §3.16)
-- Imported grants, client policies, roles and restriction modes form an
-  inert *access plan*. An owner applies it, one audited action at a time.
-  Restriction mode `on` is preserved.
-- Mapping proposals use identical identifiers only, never display names,
-  and need owner confirmation.
-- No credential or token crosses over.
-- Pre-registered OAuth clients travel as non-secret metadata for
-  re-registration. Metadata-document clients map to themselves.
-- A `credential` client policy is never applied unchanged.
+| OD | Round 2 recommended | Owner decided | Consequence in the specification |
+|---|---|---|---|
+| 6 | Freeze **one project at a time** during an organization export (smallest outage); a change between two project snapshots only a warning; skip the fence with snapshot isolation | Freeze the **whole migration scope**, including the organization's shared control plane; drain first | §3.14 rewritten. An organization export now has an organization-wide write outage, bounded by the drain timeout and the lease. The package is consistent for the directory and access plan too. Every export freezes, including one by an implementation with snapshot isolation (interpretation I-1). |
+| 7 | Dry-run **optional** | Dry-run and prechecks **mandatory**, with revalidation at execution | New export precheck; `precheck_id` / `dry_run_id` binding; `precheck_required`; validity of at most 24 hours (I-4). |
+| 9 | Unsigned or untrusted packages accepted on **explicit acceptance alone** | Acceptance **plus independently verified origin**; configurable enforcement | §3.9.6: out-of-band package digest check; `origin_not_verified`; policies `verified_or_origin_verified` and `verified_only`. |
+| 11 (audit) | Audit archive **opt-in**, organization exports only, to minimize personal data | Audit **migrates by default**, both scopes | §3.10: `audit/admin-events.jsonl` in every package; withheld events counted; authentication events reduced. |
+| 11 (feed) | New change-event kind **`project.imported`** | **No** new event; separate migration metadata | §3.11.7: no event; a `preserve` import starts the feed at the source watermark, so old cursors expire cleanly. MAK-0008 §14.3 amended instead of §14.2. |
+| 12 | Owners **and the instance operator** may export (operator for offboarding) | **Owners only**; operator excluded | §3.1.2; the CLI must authenticate a principal, so storage access alone never authorizes export (§3.21.2). Offboarding a suspended organization needs a new path (OD-23). |
+| 17 | Keep MAK-0010 Draft (In Progress) and untagged, then release in **v0.5** | Fold into **v0.4** before its tag | The v0.4 tag now waits for MAK-0010's review and approval (§8). |
+| 20 | **Phase A** of the Reference by 2026-12-31, Phase B in January | **Protocol only** now; Reference plan after Shivam's review | §8: no Reference estimate is committed. |
 
-**5. Export consistency and scoped write fencing** (§3.4.6–3.4.7, §3.14)
-- Each package is one point-in-time snapshot of settled state.
-- Where stores lack transactions, the snapshot is protected by a fence on
-  one project, held as a lease:
-  - reads continue;
-  - writes fail with the retryable `operation_pending` and reason
-    `scope_fenced`;
-  - other projects are untouched.
-- Crash recovery never leaves a fence behind.
+Decisions that adopted the recommendation but **added requirements**:
+- OD-10: in-transit and at-rest encryption, key separation, temporary
+  files, customer key management.
+- OD-14: a persistent resolution mapping, which the existing resolution
+  record already provides, so no new structure.
+- OD-15: rollback audit, protection of post-import writes, controlled
+  source reactivation.
+- OD-16: independent post-import validation, and a semantic-equivalence
+  review of null normalization.
+- OD-18: an owner-authenticated, open-source CLI.
+- OD-19: two migration test paths.
 
-**6. Import validation, dry-run, integrity and conflicts** (§3.8, §3.9,
-§3.11, §3.12, §3.18)
-- Eight ordered phases: container safety and limits; SHA-256 per entry;
-  optional JWS signature against configured trust anchors; compatibility;
-  schema checks; package semantics; target checks; plan.
-- A *knowledge digest* proves that the source and target knowledge are
-  equal in either identity mode.
-- A dry-run writes nothing except its audit event.
-- A secret-material check, plus closed schemas, keep secrets out.
-- Subject conflicts are reproduced, never auto-resolved.
-- Collisions are catalogued in working notes G5.
+### 3.1 Interpretations to confirm on Friday
 
-**7. Interrupted migration, recovery and rollback** (§3.11.4, §3.17)
-- Export and import state machines.
-- Import has a commit point. Before it, failure leaves the target
-  untouched. After it, the import is completed by retry or by recovery at
-  start-up, or abandoned if the package is gone.
-- Target identifiers are reserved while an import is pending.
-- Rollback is non-destructive: the source is never changed by export, and
-  a completed import is reversed by archiving its projects.
+Applying the decisions needed these readings. Each is a direct
+consequence of the decision text. Please confirm or correct.
 
-**8. Tenant isolation and security** (§3.15, §3.8, §3.17.4–5)
-- A package holds one organization's data only.
-- Owners get a generic `identity_unavailable`, so imports and dry-runs
-  cannot probe other tenants. Collision detail goes to the operator only.
-- Reports are visible only to the actor, the target's owners and the
-  operator.
-- Nothing about a target project is visible in tools, resources or feeds
-  before the import completes.
-- Every step is audited, and refusals are security events.
-- Packages are confidential; delivery is recorded by digest.
+| Id | Interpretation | From |
+|---|---|---|
+| I-1 | Every export freezes, even where the implementation has snapshot isolation; round 2 let such implementations skip it. | OD-6 |
+| I-2 | Owners cannot opt out of the audit history; the entry is always present, possibly empty. | OD-11 "must migrate by default" |
+| I-3 | Agent principals cannot export even when they hold `role = owner`; export needs a human owner. | OD-12 "AI agents have no independent export privilege" |
+| I-4 | The export side also has a mandatory precheck. A precheck is valid for at most 24 hours. | OD-7 |
+| I-5 | Organization imports remain an operator action, because only the operator creates organizations (MAK-0006 §8.1). The operator still never exports. | OD-12 "import authorization remains separate" |
+| I-6 | Organization-level audit events that name no project are not part of a project package, and are not counted as withheld. | OD-11 |
 
-**Error contract** (§3.19). The report codes map onto existing MAK-0008
-codes with new *reasons* only: `scope_fenced`, `import_pending`, and the
-`validation_error` reasons.
+## 4. Owner decisions still open
 
-**Conformance** (Appendix C). Proposed criteria EX1–EX8 and IM1–IM18.
-They move to CONFORMANCE.md as a new optional profile, `server-migration`,
-on approval.
+### OD-21 Cutover write ownership
 
-**Evidence** in this branch:
-- 4 schemas with 22 examples;
-- 17 fixture packages (5 valid, 12 invalid);
-- a reference verifier, `scripts/export_fixtures.py check`. It passes on
-  all 17 fixtures, and a test confirms that the knowledge digest does not
-  change under re-homing;
-- `scripts/validate_protocol.py` passes all seven checks.
+OD-6 left cutover undecided, and OD-15 requires controlled source
+reactivation. Without a rule, both the source and the target are
+writable after a migration, and their knowledge can diverge.
 
-## 2. Owner decisions
-
-Each decision is self-contained, so they can be taken one at a time. The
-order puts the decisions that unblock the most work first. Every one has
-a recommendation, and none is final until the owner approves it. Earlier
-identifiers are given in brackets.
-
-### OD-1 Where the specification lives [EI-D1]
 - **Options:**
-  - (a) a new standard, MAK-0010: data format and two administrative
-    operations, binding deferred;
-  - (b) a section of MAK-0006 (identity and administration);
-  - (c) Reference-only tooling, with no protocol change.
+  - (a) an optional **source hold** (MAK-0010 §3.20): the snapshot freeze
+    becomes a durable read-only hold (`access_denied`, reason
+    `scope_migrated`). Releasing it is an owner action that requires
+    either a rolled-back target or an explicit acknowledgement of two
+    writable copies;
+  - (b) no protocol mechanism; cutover is an operational runbook;
+  - (c) (a), but the hold is mandatory for every export.
 - **Recommendation: (a).**
-- **Rationale:** it is one normative aspect with its own schemas, as
-  STANDARDS.md expects. (c) would not be vendor-independent, which is the
-  point of portability. The maintainer assigns the final number.
+- **Rationale:** (b) leaves dual writes to process, which OD-15 rules
+  out. (c) would make offboarding and recovery exports lock the source
+  for no reason. (a) adds one non-retryable reason and two audited owner
+  actions, and the protocol does not need to coordinate two instances.
 
-### OD-2 What an import may target in v1 [EI-D2]
+### OD-22 `resolution_id` collisions in a same-instance `rehome`
+
+OD-14 makes `resolution_id` unique within an implementation. OD-4 keeps
+references verbatim. Together they mean that re-homing a project inside
+its own instance (copying it, or moving it to another organization)
+always collides when the project has any resolution record, because the
+source keeps its records.
+
 - **Options:**
-  - (a) new projects or organizations only;
-  - (b) also additive import into existing projects (MAK-0010 Appendix B).
+  - (a) fail the precheck (the current, safe default). Same-instance
+    `rehome` works only for projects with no resolution history;
+  - (b) under `rehome`, assign new `resolution_id`s, rewrite the
+    references on versions as server-assigned fields (like OD-5), keep the
+    mapping in the import record, and compute the knowledge digest
+    through that mapping;
+  - (c) make `resolution_id` unique per project instead.
+- **Recommendation: (b).**
+- **Rationale:** (a) blocks a main use case, moving a project between
+  organizations of one instance. (c) reverses OD-14. (b) treats
+  `resolution_id` like the other server-assigned identifiers that OD-5
+  already lets `rehome` rewrite. It needs the owner to accept that
+  `resolution_id` on a version is not a "lineage reference" in the sense
+  of OD-4.
+
+### OD-23 Export by owners of a suspended organization
+
+Under OD-12 the operator cannot export. The owners of a suspended
+organization cannot authenticate. So offboarding a suspended customer
+has no path.
+
+- **Options:**
+  - (a) the operator grants a time-limited, audited **export
+    allowance**. While it is in effect, the organization's owners may
+    authenticate only to run export precheck and export. The operator
+    never exports or receives the package;
+  - (b) the organization must be reactivated before export;
+  - (c) contractual handling outside the protocol.
 - **Recommendation: (a).**
-- **Rationale:** (b) requires rules for divergent lineages and subject
-  races, which is synchronization and outside the brief. (a) keeps every
-  MAK-0004 and MAK-0005 invariant true by construction. Appendix B
-  records (b) for later.
+- **Rationale:** it keeps owner authorization (OD-12) without restoring
+  normal access. (b) reopens every tool to a suspended customer. (c)
+  leaves offboarding, a primary use case, unspecified.
 
-### OD-3 Identity modes [EI-D3]
+### OD-24 Security writes during an organization freeze
+
+An organization freeze covers principals (OD-6). Blocking the
+deactivation of a compromised principal during an export would be a
+security risk.
+
 - **Options:**
-  - (a) both `preserve` and `rehome`;
-  - (b) `rehome` only;
-  - (c) `preserve` only.
+  - (a) revocation and deactivation are never blocked. A deactivation in
+    the scope after the drain has begun invalidates the snapshot, and the
+    export fails `snapshot_invalidated` and can run again;
+  - (b) block them like any other control-plane write;
+  - (c) allow them and only record a warning in the package.
 - **Recommendation: (a).**
-- **Rationale:** recovery and same-identifier migration need `preserve`.
-  Moving a project to another organization or instance needs `rehome`.
-  Both are cheap once re-homing is defined (OD-5).
+- **Rationale:** (b) trades security for consistency. (c) produces a
+  package that is not one point in time. Revocation changes nothing
+  exported, so only deactivation can invalidate a snapshot.
 
-### OD-4 Record identifiers on import [EI-D4]
-- **Options:**
-  - (a) keep every `artifact_id` and lineage reference verbatim, and amend
-    MAK-0005 §A8.1: restored versions are not newly persisted;
-  - (b) assign new identifiers and keep a mapping.
-- **Recommendation: (a).**
-- **Rationale:** (b) rewrites every lineage, supersession, merge and
-  resolution reference. §A8.5 forbids that for legacy identifiers, and it
-  would break every external reference to a record. Uniqueness holds
-  because import always targets a new project.
+## 5. Items the owner assigned to Claude and Codex
 
-### OD-5 Scope fields and derived identifiers under `rehome` [EI-D5]
-- **Options:**
-  - (a) rewrite `organization_id` and `project` on versions and resolution
-    records, re-derive `conflict_id`, and keep the originals in the import
-    record (amend MAK-0005 §A3.3);
-  - (b) keep stored values and translate through the mapping on every
-    read.
-- **Recommendation: (a).**
-- **Rationale:** with (b), stored data contradicts the `conflict_id`
-  derivation (criterion C18), and every reader must know about imports.
-  These are server-assigned scope fields and derived values, not authored
-  content. The knowledge digest (OD-16) still proves nothing authored
-  changed.
+Claude's proposals are in the specification. Each item awaits Codex's
+independent review.
 
-### OD-6 Write fencing during export [EI-D20, EI-D21]
-- **Options:**
-  - Scope:
-    - (a) one project at a time;
-    - (b) all projects for the whole organization export;
-    - (c) no fence; require snapshot isolation.
-  - How fenced writes fail:
-    - (i) `operation_pending` / `scope_fenced`;
-    - (ii) a new error code;
-    - (iii) queue the writes.
-- **Recommendation: (a) with (i).**
-- **Rationale:**
-  - (a) gives the smallest write outage. Records never cross projects, so
-    cross-project atomicity protects no invariant.
-  - (c) excludes the Reference's own stores.
-  - (i) is additive, and conforming clients already retry
-    `operation_pending`.
-  - (iii) hides failures and complicates recovery.
+| Id | Item | Claude's proposal | Where |
+|---|---|---|---|
+| R-1 | Safe fence recovery (OD-6) | A durable lease with holder and expiry. Recovery releases only expired leases or leases of stopped holders, never a running export's. | §3.14.5; EX10 |
+| R-2 | Codex's offline scoped-freeze question (OD-6) | Answered by OD-6. Drain with a documented timeout, then settle and verify, then capture. | §3.14.3 |
+| R-3 | Mixed and global audit entries; sensitive historical authentication data; historical feed positions (OD-11) | Withheld and counted by reason. Authentication events keep identifiers, `detail` always omitted. No feed history; `preserve` starts the feed at the source watermark. | §3.10.3–§3.10.4, §3.11.7 |
+| R-4 | Acceptable independent origin verification (OD-9) | An out-of-band match of the package digest, plus a recorded statement of channel and confirmer. Fails closed. | §3.9.6 |
+| R-5 | Recovery and cutover semantics (OD-15) | Commit point, `validating_target`, cleanup of import-tagged staged data, audited rollback; cutover under OD-21. | §3.11.4, §3.17, §3.20 |
+| R-6 | Reuse of the resolution schema (OD-14) | Verified: `resolution-record.schema.json` already carries organization, project, conflict, participating versions, effects, resulting heads, actor and timestamps. No new structure. | §3.6.7 |
+| R-7 | Null normalization (OD-16) | Only `null` is normalized. MAK-0005 §A2 makes omitted and `null` equal for every optional field. Wider equivalences (`[]`, `""`) are not normalized, because import stores values verbatim. Codex to confirm against the Reference stores. | §3.18.2 |
+| R-8 | v0.4 identifier changes, Reference compatibility, conformance gates, schedule (OD-17, OD-19) | §8 below. | §5, §8 |
 
-### OD-7 What owners learn from identifier collisions [EI-D22]
-- **Options:**
-  - (a) a generic `identity_unavailable` to owners, with detail to the
-    operator only;
-  - (b) full detail to owners;
-  - (c) `preserve` only for the operator.
-- **Recommendation: (a).**
-- **Rationale:** (b) lets any owner probe for identifiers in other
-  tenants, repeatedly through dry-runs. (c) would stop an owner from
-  recovering their own project without the operator. (a) keeps
-  self-service with no disclosure.
+## 6. Reconciliation with Codex's records
 
-### OD-8 OAuth client portability [EI-D23]
-- **Options:**
-  - (a) export non-secret registration metadata of pre-registered clients
-    (optional feature `oauth-clients`); metadata-document clients map to
-    themselves; nothing is registered automatically;
-  - (b) export nothing about clients.
-- **Recommendation: (a).**
-- **Rationale:** without it, owners rebuild client policies blind, and a
-  project imported with restriction mode `on` stays inaccessible longer.
-  Nothing secret travels, and access still fails closed until an owner
-  acts.
+**Codex's four owner questions** (2026-12-10 assessment) are all
+answered:
 
-### OD-9 Package signatures [EI-D9]
-- **Options:**
-  - (a) optional; an unsigned or untrusted package needs explicit,
-    recorded acceptance;
-  - (b) mandatory for imports across instances;
-  - (c) always mandatory.
-- **Recommendation: (a) for v1.**
-- **Rationale:** offboarding recipients and first migrations have no
-  shared trust anchor yet. An invalid signature always fails. Revisit (b)
-  when key distribution exists.
+| Codex question | Answered by |
+|---|---|
+| 1. Offline scoped write freeze, or online capture? | OD-6: freeze the migration scope, drain, settle, capture. |
+| 2. Disclosure of mixed or global audit events | OD-11, with R-3: withheld and counted, never disclosed. |
+| 3. Empty destinations only? | OD-2: new destinations only. |
+| 4. Historical OAuth and credential events | OD-11, with R-3: non-authorizing history, identifiers only, `detail` omitted. |
 
-### OD-10 Encryption of packages [EI-D10]
-- **Options:**
-  - (a) no envelope standardized in v1; exporters must offer one
-    documented encrypted delivery, and never write plaintext to shared
-    storage by default;
-  - (b) standardize JWE (RFC 7516);
-  - (c) standardize OpenPGP (RFC 9580);
-  - (d) age.
-- **Recommendation: (a)** now, and (c) if a standard is wanted later.
-- **Rationale:**
-  - Content encryption is unscheduled scope F-17.
-  - (b) needs a streaming profile for large packages.
-  - (c) handles large files and offline recipients.
-  - (d) is not an IETF standard.
+**Codex's "native transfer draft 1"** (2026-12-14, local branch
+`codex/native-package-draft`, not on GitHub) made some different
+choices. The approved decisions and MAK-0010 settle them as follows:
 
-### OD-11 Audit archive and change feed [EI-D11]
-- **Options:**
-  - Audit archive in organization exports:
-    - (a) included by default;
-    - (b) opt-in but always offered;
-    - (c) never included.
-  - Change feed:
-    - (d) a new event kind `project.imported` starts the target's feed;
-    - (e) no event.
-- **Recommendation: (b) with (d).**
-- **Rationale:**
-  - The audit log contains personal data, so the minimum is to include it
-    only when asked. Offboarding customers can still request it.
-  - One `project.imported` event tells subscribers to re-read, without
-    flooding the feed. It grows the closed `kind` enum, which clients that
-    validate strictly must tolerate.
+| Draft 1 | MAK-0010 r0.2 | Status |
+|---|---|---|
+| Only completed `select_winner` history; other resolution actions rejected | Every completed or aborted resolution of every action (§3.4.4) | Codex to confirm; rejecting `merge` and `separate_subjects` would lose knowledge that OD-14 requires to be kept |
+| Feed positions and pruning state preserved | Feed history not migrated; position kept by `preserve` (§3.11.7) | Follows OD-11 |
+| Empty destination shells bound to a separate approval | New destinations created by the import; mandatory dry-run bound by `dry_run_id` (§3.1.4) | Equivalent intent; Codex to confirm |
+| Durable reservation from digest plus plan | Reservation at the commit point; dry-runs reserve nothing (§3.11.3) | Codex to review |
+| Supplied exclusive lock to compare snapshots | Freeze lease with drain (§3.14) | Follows OD-6 |
+| Redacted organization receipts of authorization history | Audit history with identifiers only (§3.10.4) | Follows OD-11 |
 
-### OD-12 Who may export [EI-D12]
-- **Options:**
-  - (a) organization owners and the instance operator only;
-  - (b) also members with `read`, knowledge only.
-- **Recommendation: (a) for v1.**
-- **Rationale:** a package holds the directory and the access plan, which
-  members cannot see today. Members can already read every record through
-  the tools. (b) stays open as EI-O5.
+The 2026-12-14 estimate (9–16 remaining engineering days for draft 1)
+and the 2026-12-10 estimate (13–21 days) predate OD-6, OD-7, OD-11 and
+OD-16. Both need to be redone after Friday (§8).
 
-### OD-13 Package format version vs "one protocol release number" [EI-D13]
-- **Options:**
-  - (a) a separate `format_version`, plus the exporter's protocol release
-    in the manifest, with a GOVERNANCE note listing the package format
-    version among the "not protocol versions";
-  - (b) the package version is the protocol release.
-- **Recommendation: (a).**
-- **Rationale:** packages outlive releases, and v0.x releases change often.
-  Under (b), every MINOR release would force importers to treat packages
-  as a new format.
+## 7. Evidence on this branch
 
-### OD-14 Uniqueness scope of `resolution_id` [EI-D24]
-- **Options:**
-  - (a) unique within the implementation and never reused, like
-    `principal_id`;
-  - (b) unique per project.
-- **Recommendation: (a).**
-- **Rationale:** a `preserve` import needs a defined collision rule. The
-  Reference already uses random `res_` identifiers, so (a) is free.
+- `python scripts/validate_protocol.py`: all seven checks pass (29
+  schemas, 233 examples, links, standards index, status, consistency).
+- `python scripts/export_fixtures.py check`: 25 of 25 fixtures give
+  their documented outcome (7 valid, 18 invalid). Every valid package
+  also keeps its knowledge digest when re-homed in memory.
+- No Reference code, production data or cloud resource was used.
 
-### OD-15 Rollback after a completed import
-- **Options:**
-  - (a) rollback archives the imported projects; there is no purge;
-  - (b) add an operator-only "discard import" that deletes an import's
-    projects if nothing was written after the import;
-  - (c) no defined rollback.
-- **Recommendation: (a).**
-- **Rationale:** MAK-0006 §8.4 deliberately defines no purge, and (b)
-  would introduce the protocol's first destructive operation. Dry-run and
-  the knowledge digest make a mistaken import unlikely. An archived
-  project has no effective access.
+## 8. v0.4 impact and schedule
 
-### OD-16 Knowledge digest
-- **Options:**
-  - (a) a required per-project digest (RFC 8785 canonical JSON; scope
-    fields and conflict identifiers excluded; nulls dropped) in the
-    manifest, checked on import;
-  - (b) optional;
-  - (c) none; rely on per-file hashes.
-- **Recommendation: (a).**
-- **Rationale:** per-file hashes prove that the package is intact, not
-  that the target equals the source. Only a digest that is independent of
-  identity mode can prove a migration in both modes. Computing it is
-  cheap, and the fixture verifier implements it in about 15 lines.
+**v0.4 identifier changes (R-8).** MAK-0010 carries identifiers
+verbatim, so it does not conflict with server-assigned `art_`
+identifiers.
+- Restored versions are not newly persisted (MAK-0005 §A8.1 amended).
+- Create idempotency bindings are not exported (§3.4.8).
+- Subject occupancy and `subject_exists` are recomputed at the target
+  from the restored heads (§3.6.6).
 
-### OD-17 Release vehicle
-- **Options:**
-  - (a) fold MAK-0010 into v0.4 before its tag;
-  - (b) a v0.5 MINOR release after v0.4 is tagged;
-  - (c) keep MAK-0010 Draft (In Progress) and untagged. The Reference
-    implements it experimentally, pinned to a protocol commit
-    (GOVERNANCE "Implementing Drafts"). Release as (b) once the
-    conformance criteria land.
-- **Recommendation: (c) then (b).**
-- **Rationale:** v0.4 has its own unreleased identifier changes. Mixing
-  them delays both. (c) lets Codex start without a release.
+**Reference compatibility.** The Reference is pinned to protocol
+`177503a` (v0.3).
+- Under OD-19 it may develop migration on that baseline.
+- It can claim `server-migration` only at v0.4, so its v0.4 identifier
+  work (talvikai/mak4i-reference#66) is on the critical path to a
+  conformance claim, not to starting development.
 
-### OD-18 Interface for v1 [EI-O1]
-- **Options:**
-  - (a) an owner and operator CLI contract only;
-  - (b) an MCP tool with a new scope;
-  - (c) a REST binding (F-4).
-- **Recommendation: (a).**
-- **Rationale:** these are administrative operations on a whole
-  organization's data. An MCP tool needs a new scope and abuse review.
-  The CLI maps one-to-one to the semantics, and MAK-0008 §10.3 already
-  covers equivalent interfaces.
+**Conformance gates.**
+- `server-migration` is optional. Tagging v0.4 requires no
+  implementation to support it.
+- The v0.4 tag does wait for the owner's approval of MAK-0010 r0.2, and
+  of OD-21–OD-24 or their removal.
 
-### OD-19 Reference baseline
-- **Options:**
-  - (a) implement on the current Reference (protocol v0.3, client-supplied
-    identifiers);
-  - (b) wait for the Reference v0.4 identifier work.
-- **Recommendation: (a).**
-- **Rationale:** MAK-0010 carries identifiers verbatim, so it does not
-  depend on v0.4. Production data today is v0.3 "legacy" data and must
-  round-trip anyway. Waiting would serialize two workstreams.
-
-### OD-20 Scope for 2026-12-31
-- **Options:**
-  - (a) everything;
-  - (b) Phase A by 2026-12-31, Phase B in January;
-  - (c) protocol only by 2026-12-31.
-- **Recommendation: (b).** Phases and estimate in §3.
-- **Rationale:** the full Reference scope is about 25 engineer-days.
-  2026-12-15 to 2026-12-31 is about 11 working days, and protocol approval
-  lands mid-way.
-
-### 2.1 Decisions still to reconcile
-
-- **Codex's four outstanding decisions** in the unreadable assessment
-  record. When it is available, each one is either mapped onto OD-1–OD-20
-  or added as OD-21 and later.
-- **Settled within the workstream**, no owner decision needed: EI-D6–D8
-  and EI-D14–D17 (handoff §3.1).
-- **Open items EI-O2–O9** (MAK-0010 §4). None blocks v1.
-
-## 3. Estimate and schedule
-
-**Protocol (Claude), after decisions:**
+**Remaining protocol work, Claude:**
 
 | Work | Days |
 |---|---|
-| Apply decisions to MAK-0010, and the amendments to MAK-0004, 0005, 0006, 0008 and GOVERNANCE | 1.5 |
-| Move criteria into CONFORMANCE.md (`server-migration` profile); finalize schemas, examples and fixtures, including a `rehome` fixture | 1.5 |
-| Codex review round and fixes | 1.5 |
-| **Total** | **≈ 4.5 working days** |
+| Codex review round and fixes | 1–1.5 |
+| Shivam's feedback after Friday and the owner's decisions on OD-21–OD-24 | 1–2 |
+| Final consistency pass for the v0.4 tag | 0.5 |
+| **Total** | **2.5–4 working days**, after Friday |
 
-**Reference (Codex), in engineer-days, ±30%:**
+**Reference.** No estimate is committed (OD-20). After Friday, Claude
+and Codex jointly re-estimate against the approved contract. Expected
+increases over earlier figures:
+- organization-wide freeze and drain;
+- mandatory prechecks;
+- audit history migration and validation;
+- post-import validation;
+- origin verification;
+- the v0.3 → v0.4 test path.
 
-| Work | Days |
-|---|---|
-| Package writer, manifest, knowledge digest, ZIP | 2 |
-| Snapshot, fence lease, settling pending operations, fence recovery (LocalJSON and GCS stores, SQL control plane) | 3 |
-| Organization export: directory and access plan from `admin inventory`; audit archive; OAuth client metadata | 1.5 |
-| Import validation phases 1–7 (port of the fixture verifier) and dry-run | 3 |
-| Apply: staging, commit point, visibility switch, recovery, abandon | 4 |
-| Re-homing: scope rewrite, `conflict_id` and resolution-slot re-derivation | 1.5 |
-| Import record and report, mapping proposals, access-plan apply commands | 2.5 |
-| Disclosure rules, admin and security events | 1 |
-| Signature verification and trust-anchor configuration | 1 |
-| Tests: fixture harness, crash injection at every step, fence concurrency, criteria mapping | 4 |
-| Documentation | 1 |
-| **Total** | **≈ 24.5 engineer-days** |
+## 9. Independent review request (Codex)
 
-**Calendar.** 2026-12-15 to 2026-12-31 has about 11 working days. That
-counts 2026-12-24 and 2026-12-31 as full days and excludes 2026-12-25
-and 2026-12-26.
+Codex is asked to review MAK-0010 r0.2 independently, without anchoring
+on this record, and to report findings in Talvik MAK4I. Priorities:
+1. **Safety:** §3.14 (freeze, drain, lease recovery), §3.11.4 and §3.17
+   (commit point, validation, cleanup, rollback). Can any crash or race
+   leave a visible partial import, a stuck freeze, or lost post-import
+   writes?
+2. **Isolation:** §3.15 and §3.10.3. Can a package, report, dry-run or
+   error disclose another tenant?
+3. **Implementability on the Reference:** PostgreSQL control plane plus
+   artifact stores without a shared transaction. Can phase 9 validation
+   and tagged-cleanup removal be built as written?
+4. **The items in §5 (R-1–R-8) and §6.**
+5. **The open decisions OD-21–OD-24:** add options, or disagree with the
+   recommendations.
 
-**Phase A: target 2026-12-31.** Requires that OD-1–OD-7, OD-16 and
-OD-17–OD-20 are decided by about 2026-12-18.
-- Protocol proposal complete and Codex-reviewed, ready for approval, not
-  merged.
-- Reference:
-  - project-level export with fence and knowledge digest;
-  - validation and dry-run against all fixtures;
-  - `preserve` import into a new project, with commit point and recovery;
-  - tests.
-- About 13–14 engineer-days of the Reference work. Feasible only if Codex
-  starts the package writer and validator, which are uncontroversial, in
-  parallel with the decision reviews.
-- **Risk:** holidays and review latency.
+## 10. Gates
 
-**Phase B: January, about 2 weeks.**
-- `rehome`;
-- organization-level export and import;
-- access-plan tooling;
-- OAuth client metadata;
-- signatures;
-- the remaining conformance tests.
+1. Codex's independent review: findings recorded in Talvik MAK4I and
+   addressed on this branch.
+2. Owner and Shivam review, Friday 2026-12-18.
+3. Owner decisions on OD-21–OD-24, and confirmation of I-1–I-6.
+4. Owner approval of the contract, then merge into v0.4, only with the
+   owner's explicit approval.
+5. Reference scope and estimate, then Reference implementation, only
+   after the owner authorizes it.
 
-Full completion by 2026-12-31 is **not realistic**, and I do not recommend
-committing to it. These figures should be checked against Codex's
-estimate in the unreadable record.
-
-## 4. Next steps
-
-1. Owner reviews OD-1 onward, one at a time. Each answer is recorded as a
-   dated decision row here, and in Talvik MAK4I once it is reachable.
-2. When the Talvik MAK4I records are available:
-   - reconcile Codex's minimum scope and four decisions (§2.1);
-   - reconcile MIG-002 findings with assessment F1–F14;
-   - adjust §3.
-3. After approval of the relevant decisions:
-   - finalize the specification, schemas, state transitions, error
-     contract and conformance profile;
-   - send them to Codex for independent review;
-   - hand the approved contract to Codex for Reference implementation.
-4. Nothing is merged, released or run in production without the owner's
-   approval.
+Nothing is merged, released or run in production without the owner's
+explicit approval.

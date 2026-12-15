@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Build and check the MAK-0010 (proposed) export/import fixtures.
+"""Build and check the MAK-0010 export/import fixtures (proposed for protocol v0.4).
 
     python scripts/export_fixtures.py build   # regenerate fixtures/export-import/
     python scripts/export_fixtures.py check   # verify every fixture gives its expected outcome
 
 `check` is a small reference *verifier* for import phases 1-7 of MAK-0010
-§3.11 (container, integrity, authenticity, compatibility, entries, package
-semantics, recomputed state). It writes nothing and imports nothing. It is
-test tooling for a Draft (In Progress) proposal, not a conforming importer.
+§3.11 (container, integrity, authenticity with signature policy and origin
+verification, format and protocol compatibility, entries, package semantics
+including the audit history, recomputed state). For every package that
+passes, it also re-homes the data in memory and checks that the knowledge
+digest is unchanged (§3.18). It writes nothing and imports nothing. It is
+test tooling, not a conforming importer.
 
 The signing key used for the signed fixture is derived from a public,
 fixed seed (TEST_SEED below). It is a TEST KEY ONLY: anyone can derive it.
@@ -45,8 +48,12 @@ FORMER = "prn_33333333-3333-4333-8333-333333333333"
 T0 = "2026-11-02T09:00:00Z"
 T1 = "2026-11-20T15:30:00Z"
 T_EXPORT = "2026-12-10T12:00:00Z"
+T_FREEZE = "2026-12-10T11:59:40Z"
 
-IMPLEMENTED_FEATURES = {"client-policies", "audit-archive"}  # what this verifier implements
+IMPLEMENTED_FEATURES = {"client-policies"}  # what this verifier implements
+VERIFIER_PROTOCOL = (0, 4)  # protocol release of this verifier (MAK-0010 §3.13.6)
+REHOME_ORG = "org_7c6b5a49-3827-4615-a4b3-c2d1e0f9a8b7"
+REHOME_PRJ = "prj_1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"
 SECRET_WORDS = ("secret", "password", "token", "hash", "private_key")
 LIMITS = {"entries": 10_000, "entry_bytes": 64 * 1024 * 1024, "total_bytes": 512 * 1024 * 1024, "ratio": 200}
 
@@ -158,6 +165,15 @@ PRINCIPALS = [
      "display_name": "Former member", "status": "deactivated", "agent_id": None, "created_at": T0, "updated_at": T1},
 ]
 ORGANIZATION = {"organization_id": ORG, "name": "Example Org", "status": "active", "created_at": T0}
+EVENTS = [
+    {"event_id": "evt_0001", "occurred_at": T0, "organization_id": ORG, "actor": {"principal_id": OWNER, "auth_method": "oauth"},
+     "action": "grant.create", "targets": {"principal_id": AGENT, "project_id": PRJ}, "outcome": "succeeded", "correlation_id": "cor_0001"},
+    {"event_id": "evt_0002", "occurred_at": T1, "organization_id": ORG, "actor": {"principal_id": OWNER, "auth_method": "oauth"},
+     "action": "principal.deactivate", "targets": {"principal_id": FORMER}, "outcome": "succeeded", "correlation_id": "cor_0002"},
+    {"event_id": "evt_0003", "occurred_at": T1, "organization_id": ORG, "actor": {"principal_id": OWNER, "auth_method": "oauth"},
+     "action": "credential.revoke", "targets": {"principal_id": AGENT, "credential_id": "cred_44444444-4444-4444-8444-444444444444"},
+     "outcome": "succeeded", "correlation_id": "cor_0003"},
+]
 
 
 def jsonl(rows) -> bytes:
@@ -169,8 +185,14 @@ def jdoc(obj) -> bytes:
 
 
 def package(scope: str, projects: list[dict], *, features=(), required=(), extra=None, integrity_findings=None,
-            package_n: str = "1", format_version="1.0", principals=PRINCIPALS) -> dict[str, bytes]:
+            package_n: str = "1", format_version="1.0", principals=PRINCIPALS, events=None, withheld=None,
+            protocol="0.4", with_audit=True) -> dict[str, bytes]:
     files: dict[str, bytes] = {"organization.json": jdoc(ORGANIZATION), "directory/principals.jsonl": jsonl(principals)}
+    if events is None:  # default audit history: the project-scoped grant event (MAK-0010 §3.10.1)
+        events = [EVENTS[0]]
+    events = sorted(events, key=lambda e: (e["occurred_at"], e["event_id"]))
+    if with_audit:
+        files["audit/admin-events.jsonl"] = jsonl(events)
     entries = []
     for i, p in enumerate(projects, 1):
         d = f"projects/p{i:04d}"
@@ -188,12 +210,15 @@ def package(scope: str, projects: list[dict], *, features=(), required=(), extra
     files.update(extra or {})
     manifest = {
         "format": "mak4i-export", "format_version": format_version,
-        "protocol": {"version": "0.4", "profiles": ["server-project-records"]},
+        "protocol": {"version": protocol, "profiles": ["server-project-records"]},
         "package_id": f"pkg_{package_n * 8}-0000-4000-8000-000000000000", "scope": scope,
-        "exported_at": T_EXPORT, "snapshot": {"as_of": T_EXPORT},
+        "exported_at": T_EXPORT,
+        "snapshot": {"as_of": T_EXPORT, "freeze": {"scope": scope, "set_at": T_FREEZE, "captured_at": T_EXPORT}},
         "exporter": {"name": "fixture-builder", "version": "0.1"},
         "source": {"organization_id": ORG} | ({"project_id": projects[0]["project"]["project_id"]} if scope == "project" else {}),
         "projects": entries, "features": list(features), "required_features": list(required),
+        "audit": {"included": len(events) if with_audit else 0,
+                  "withheld": withheld or {"instance_or_cross_organization": 0, "other_project": 0}, "redacted": 0},
         "files": [{"path": k, "bytes": len(v), "sha256": hashlib.sha256(v).hexdigest(),
                    "media_type": "application/jsonl" if k.endswith(".jsonl") else "application/json"}
                   for k, v in sorted(files.items())],
@@ -201,6 +226,14 @@ def package(scope: str, projects: list[dict], *, features=(), required=(), extra
         "external_references": [], "integrity_findings": integrity_findings or []}
     files["manifest.json"] = jdoc(manifest)
     return files
+
+
+def zentry(name: str) -> zipfile.ZipInfo:
+    """Fixed timestamp and permissions, so that ZIP fixtures are byte-identical across builds."""
+    info = zipfile.ZipInfo(name, date_time=(2026, 12, 10, 12, 0, 0))
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = 0o644 << 16
+    return info
 
 
 def b64u(b: bytes) -> str:
@@ -239,14 +272,16 @@ def fixtures() -> dict[str, tuple[dict | bytes, dict]]:
     basic = basic_project()
     open_c = [conflict_id(ORG, PRJ, "decision", "database-choice", 0)]
     ok = {"outcome": "succeeded", "errors": [], "authenticity": "unsigned", "accept_unauthenticated": True,
+          "origin_digest": "manifest", "policy": "verified_or_origin_verified",
           "open_conflicts": open_c, "current_heads": 3, "integrity_errors": 0}
 
     out["valid/project-basic"] = (package("project", [basic]),
         ok | {"warnings": [], "note": "Legacy lineage, open conflict, resolved conflict, unkeyed record; unsigned, accepted."})
 
     signed = package("project", [basic]); sign(signed)
-    out["valid/project-signed"] = (signed, ok | {"authenticity": "verified", "accept_unauthenticated": False, "warnings": [],
-        "note": "Same content, signed with the published TEST key; verified against trust-anchors.json."})
+    out["valid/project-signed"] = (signed, ok | {"authenticity": "verified", "accept_unauthenticated": False, "origin_digest": None,
+        "policy": "verified_only", "warnings": [],
+        "note": "Same content, signed with the published TEST key; verified against trust-anchors.json under policy verified_only."})
 
     p2 = basic_project(PRJ2)
     p2["records"] = [rec(art("9"), art("9"), "1.0", "active", "Charter", "Team charter.", OWNER, T0, project=PRJ2, rtype="note")]
@@ -255,14 +290,12 @@ def fixtures() -> dict[str, tuple[dict | bytes, dict]]:
     p2["client_policies"] = [{"policy_id": "cpol_bbbbbbbb-0000-4000-8000-000000000001", "organization_id": ORG,
         "principal_id": AGENT, "project_id": PRJ2, "client": {"kind": "credential", "id": "cred_44444444-4444-4444-8444-444444444444"},
         "permissions": ["read"], "created_at": T0, "updated_at": T0}]
-    events = [{"event_id": "evt_0001", "occurred_at": T0, "organization_id": ORG, "actor": {"principal_id": OWNER, "auth_method": "oauth"},
-               "action": "grant.create", "targets": {"principal_id": AGENT, "project_id": PRJ}, "outcome": "succeeded", "correlation_id": "cor_0001"},
-              {"event_id": "evt_0002", "occurred_at": T1, "organization_id": ORG, "actor": {"principal_id": OWNER, "auth_method": "oauth"},
-               "action": "principal.deactivate", "targets": {"principal_id": FORMER}, "outcome": "succeeded", "correlation_id": "cor_0002"}]
-    org = package("organization", [basic, p2], features=["client-policies", "audit-archive"], required=["client-policies"],
-                  extra={"audit/admin-events.jsonl": jsonl(events)}, package_n="2")
+    org = package("organization", [basic, p2], features=["client-policies"], required=["client-policies"],
+                  events=EVENTS, withheld={"instance_or_cross_organization": 1, "other_project": 0}, package_n="2")
     out["valid/organization-two-projects"] = (org, ok | {"current_heads": 4, "warnings": [],
-        "note": "Organization scope; archived project with restriction mode on (client-policies required); audit archive."})
+        "note": "Organization scope; archived project with restriction mode on (client-policies required); "
+                "audit history with an organization-level and an authentication event (no detail); "
+                "one instance-level event withheld and counted."})
 
     broken = copy.deepcopy(basic)
     broken["records"].append(rec(art("7"), art("7"), "1.0", "superseded", "Orphan", "Successor lost.", OWNER, T0,
@@ -273,7 +306,8 @@ def fixtures() -> dict[str, tuple[dict | bytes, dict]]:
         ok | {"warnings": ["integrity_finding_reproduced"], "integrity_errors": 1,
               "note": "A source integrity error declared in the manifest is imported as found and reported, never repaired."})
 
-    fail = {"outcome": "failed", "warnings": None, "authenticity": "unsigned", "accept_unauthenticated": True}
+    fail = {"outcome": "failed", "warnings": None, "authenticity": "unsigned", "accept_unauthenticated": True,
+            "origin_digest": "manifest", "policy": "verified_or_origin_verified"}
 
     out["invalid/undeclared-broken-lineage"] = (package("project", [broken]),
         fail | {"errors": ["package_invalid"], "note": "Same dangling pointer, not declared in integrity_findings."})
@@ -287,10 +321,43 @@ def fixtures() -> dict[str, tuple[dict | bytes, dict]]:
     s = package("project", [basic]); s["manifest.jws"] = signed["manifest.jws"]
     rewrite_manifest(s, lambda m: m.update(exported_at="2026-12-10T12:00:01Z"))
     out["invalid/signature-mismatch"] = (s, fail | {"errors": ["authenticity_failed"], "authenticity": "invalid",
-        "accept_unauthenticated": False, "note": "Signature of another manifest; invalid always fails."})
+        "accept_unauthenticated": False, "origin_digest": None, "note": "Signature of another manifest; invalid always fails."})
 
     out["invalid/unsigned-not-accepted"] = (package("project", [basic]), fail | {"errors": ["authenticity_not_accepted"],
         "accept_unauthenticated": False, "note": "Unsigned package and the actor did not accept unauthenticated input."})
+
+    out["invalid/unsigned-origin-not-verified"] = (package("project", [basic]), fail | {"errors": ["origin_not_verified"],
+        "origin_digest": None, "note": "Unsigned package accepted by the actor, but no independently obtained digest was supplied (MAK-0010 §3.9.6)."})
+
+    out["invalid/origin-digest-mismatch"] = (package("project", [basic]), fail | {"errors": ["origin_not_verified"],
+        "origin_digest": "1" * 64, "note": "The independently obtained digest differs from the package digest; fails closed."})
+
+    out["invalid/unsigned-verified-only-policy"] = (package("project", [basic]), fail | {"errors": ["authenticity_not_accepted"],
+        "policy": "verified_only", "note": "Origin verified and accepted, but the organization policy requires a verified signature."})
+
+    out["invalid/protocol-release-newer"] = (package("project", [basic], protocol="0.9"), fail | {"errors": ["unsupported_protocol_release"],
+        "note": "Exported by a later protocol release than this verifier's 0.4 (MAK-0010 §3.13.6)."})
+
+    out["invalid/missing-audit-history"] = (package("project", [basic], with_audit=False), fail | {"errors": ["package_invalid"],
+        "note": "Every package carries audit/admin-events.jsonl, even when empty (MAK-0010 §3.10.1)."})
+
+    ac = package("project", [basic])
+    rewrite_manifest(ac, lambda m: m["audit"].update(included=5))
+    out["invalid/audit-count-mismatch"] = (ac, fail | {"errors": ["package_invalid"],
+        "note": "manifest.audit.included differs from the audit entry (MAK-0010 §3.11.2)."})
+
+    foreign = dict(EVENTS[0], event_id="evt_0009", organization_id="org_ffffffff-ffff-4fff-8fff-ffffffffffff")
+    out["invalid/audit-other-organization"] = (package("project", [basic], events=[EVENTS[0], foreign]), fail | {"errors": ["package_invalid"],
+        "note": "An audit event of another organization in the package (MAK-0010 §3.10.3, §3.15.1)."})
+
+    legacy = basic_project()
+    legacy["records"] = [r for r in legacy["records"] if r["lineage_id"] == "decision-001"]
+    legacy["records"][1] = dict(legacy["records"][1], artifact_id="decision-001-v2")
+    legacy["records"][0] = dict(legacy["records"][0], superseded_by="decision-001-v2")
+    legacy["resolutions"] = []
+    out["valid/project-legacy-v0.3"] = (package("project", [legacy], protocol="0.3", package_n="3"), ok | {"open_conflicts": [],
+        "current_heads": 1, "warnings": [],
+        "note": "Exported by a v0.3 implementation: client-supplied (legacy) identifiers and a pre-v0.4 subject key, imported as stored (OD-19)."})
 
     sec = copy.deepcopy(PRINCIPALS); sec[1]["x_acme_token_hash"] = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
     out["invalid/secret-vendor-field"] = (package("project", [basic], principals=sec), fail | {"errors": ["secret_material_present"],
@@ -319,15 +386,15 @@ def fixtures() -> dict[str, tuple[dict | bytes, dict]]:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for k, v in sorted(good.items()):
-            z.writestr(k, v)
-        z.writestr("projects/p0001/../../escape.txt", b"zip-slip\n")
+            z.writestr(zentry(k), v)
+        z.writestr(zentry("projects/p0001/../../escape.txt"), b"zip-slip\n")
     out["invalid/zip-path-traversal.mak4i.zip"] = (buf.getvalue(), fail | {"errors": ["container_invalid"],
         "note": "A ZIP entry name with '..' segments; rejected before extraction."})
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for k, v in sorted(good.items()):
-            z.writestr(k, v)
+            z.writestr(zentry(k), v)
     out["valid/project-basic.mak4i.zip"] = (buf.getvalue(), ok | {"warnings": [], "note": "valid/project-basic in ZIP form."})
     return out
 
@@ -480,7 +547,24 @@ def lineage_errors(records) -> dict[str, str]:
     return errs
 
 
-def verify(path: Path, accept_unauthenticated: bool, anchors) -> dict:
+def rehomed(rows: list[dict], org: str, project: str, *, resolutions: bool) -> list[dict]:
+    """MAK-0010 §3.6.4: rewrite scope fields (and conflict_id) only."""
+    out = []
+    for r in rows:
+        r = dict(r, organization_id=org, project=project)
+        if resolutions:
+            r["conflict_id"] = conflict_id(org, project, r["artifact_type"], r["subject_key"], r["generation"])
+        out.append(r)
+    return out
+
+
+def release(version: str) -> tuple[int, int]:
+    major, minor = version.split(".")[:2]
+    return int(major), int(minor)
+
+
+def verify(path: Path, accept_unauthenticated: bool, anchors, *, origin_digest: str | None = None,
+           policy: str = "verified_or_origin_verified") -> dict:
     report = {"errors": [], "warnings": [], "authenticity": None}
     try:
         files = read_container(path)
@@ -497,8 +581,15 @@ def verify(path: Path, accept_unauthenticated: bool, anchors) -> dict:
         auth = report["authenticity"] = check_signature(files, anchors)
         if auth == "invalid":
             raise Reject("authenticity_failed", "signature invalid")
-        if auth != "verified" and not accept_unauthenticated:
-            raise Reject("authenticity_not_accepted", f"package is {auth}")
+        if auth != "verified":  # §3.9.5-§3.9.6
+            if policy == "verified_only":
+                raise Reject("authenticity_not_accepted", f"package is {auth}; policy verified_only")
+            if not accept_unauthenticated:
+                raise Reject("authenticity_not_accepted", f"package is {auth}")
+            if origin_digest != hashlib.sha256(files["manifest.json"]).hexdigest():
+                raise Reject("origin_not_verified", "no matching independently obtained package digest")
+        if release(manifest["protocol"]["version"]) > VERIFIER_PROTOCOL:  # §3.13.6
+            raise Reject("unsupported_protocol_release", f"exported by protocol {manifest['protocol']['version']}")
         listed = {f["path"]: f for f in manifest["files"]}
         present = set(files) - {"manifest.json", "manifest.jws"}
         if present != set(listed):
@@ -523,6 +614,29 @@ def verify(path: Path, accept_unauthenticated: bool, anchors) -> dict:
             raise Reject("package_invalid", f"organization.json: {e[0]}")
         declared = {(f["project_path"], f["lineage_id"]): f["kind"] for f in manifest.get("integrity_findings", [])}
         src_org = manifest["source"]["organization_id"]
+        # audit history (§3.10): always present, counted, one organization, scope-specific
+        if "audit/admin-events.jsonl" not in files:
+            raise Reject("package_invalid", "audit/admin-events.jsonl is missing")
+        events = lines(files["audit/admin-events.jsonl"], "audit/admin-events.jsonl")
+        if len(events) != manifest["audit"]["included"]:
+            raise Reject("package_invalid", "manifest.audit.included differs from the audit entry")
+        scope_projects = {e["project_id"] for e in manifest["projects"]}
+        for n, ev in events:
+            secret_scan(ev, f"audit/admin-events.jsonl:{n}")
+            if e := validate("admin-event.schema.json", ev):
+                raise Reject("package_invalid", f"audit line {n}: {e[0]}")
+            if ev["organization_id"] != src_org:
+                raise Reject("package_invalid", f"audit line {n}: event of another organization")
+            if ev["actor"]["principal_id"] is not None and ev["actor"]["principal_id"] not in directory:
+                raise Reject("package_invalid", f"audit line {n}: actor not in directory")
+            named = ev["targets"].get("project_id")
+            if manifest["scope"] == "project" and named not in scope_projects:
+                raise Reject("package_invalid", f"audit line {n}: event outside the exported project")
+            if named is not None and named not in scope_projects:
+                raise Reject("package_invalid", f"audit line {n}: event names a project outside the package")
+            if ev["action"].split(".")[0] in ("credential", "oauth_client", "oauth_authorization") and "detail" in ev:
+                raise Reject("package_invalid", f"audit line {n}: authentication event carries detail")
+        report["rehome_digest_equal"] = True
         report.update(open_conflicts=[], current_heads=0, integrity_errors=0)
         for entry in manifest["projects"]:
             d = f"projects/{entry['path']}"
@@ -559,6 +673,9 @@ def verify(path: Path, accept_unauthenticated: bool, anchors) -> dict:
                 resolutions.append(res)
             if knowledge_digest(records, resolutions) != entry["knowledge_sha256"]:
                 raise Reject("knowledge_digest_mismatch", f"{d}: knowledge digest differs from manifest")
+            if knowledge_digest(rehomed(records, REHOME_ORG, REHOME_PRJ, resolutions=False),
+                                rehomed(resolutions, REHOME_ORG, REHOME_PRJ, resolutions=True)) != entry["knowledge_sha256"]:
+                report["rehome_digest_equal"] = False
             res_ids = {r["resolution_id"] for r in resolutions}
             for r in records:
                 if r.get("resolution_id") and r["resolution_id"] not in res_ids:
@@ -610,8 +727,15 @@ def check() -> int:
     for exp_path in sorted(FIX.rglob("*.expected.json")):
         target = exp_path.parent / exp_path.name.removesuffix(".expected.json")
         exp = json.loads(exp_path.read_text())
-        got = verify(target, exp["accept_unauthenticated"], anchors)
+        origin = exp.get("origin_digest")
+        if origin == "manifest":  # the digest the source owner would read out: SHA-256 of manifest.json
+            manifest_bytes = (target / "manifest.json").read_bytes() if target.is_dir() else zipfile.ZipFile(target).read("manifest.json")
+            origin = hashlib.sha256(manifest_bytes).hexdigest()
+        got = verify(target, exp["accept_unauthenticated"], anchors, origin_digest=origin,
+                     policy=exp.get("policy", "verified_or_origin_verified"))
         problems = []
+        if got["outcome"] == "succeeded" and not got.get("rehome_digest_equal"):
+            problems.append("knowledge digest changed under re-homing (MAK-0010 §3.18.2)")
         for k in ("outcome", "errors", "authenticity", "open_conflicts", "current_heads", "integrity_errors"):
             if k in exp and exp[k] is not None and (k in got or exp["outcome"] == "succeeded") and got.get(k) != exp[k]:
                 if not (k == "authenticity" and got.get(k) is None):

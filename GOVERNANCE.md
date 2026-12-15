@@ -141,8 +141,10 @@ There is **one protocol release number**:
 - **Unreleased changes** are listed under "Unreleased" in the CHANGELOG
   until a maintainer tags the release.
 - **Not protocol versions.** Distributable-artifact package versions
-  ([MAK-0009 §2.3](standards/MAK-0009.md#2-knowledge-profiles)) and project-record revisions are not protocol
-  versions.
+  ([MAK-0009 §2.3](standards/MAK-0009.md#2-knowledge-profiles)), project-record revisions and the export
+  package `format_version` ([MAK-0010 §3.13](standards/MAK-0010.md#313-versioning-and-compatibility)) are not protocol
+  versions. An export package also records the protocol release of its
+  exporter, which importers check.
 - **Breaking changes.** During v0.x, Draft standards may change
   incompatibly. Every such change must be listed in the CHANGELOG under
   "Breaking" with its migration note. From v1.0, breaking changes to an

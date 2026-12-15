@@ -1,0 +1,12 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": null,
+  "policy": "verified_or_origin_verified",
+  "errors": [
+    "origin_not_verified"
+  ],
+  "note": "Unsigned package accepted by the actor, but no independently obtained digest was supplied (MAK-0010 §3.9.6)."
+}

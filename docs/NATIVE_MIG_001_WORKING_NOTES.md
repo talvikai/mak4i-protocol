@@ -1,7 +1,9 @@
 # NATIVE-MIG-001: working notes (pre-reconciliation)
 
-Superseded: §2 is now normative proposal text in MAK-0010 §3.14–§3.19, and §3 is folded into
-[MAK-0010_CHANGE_PROPOSAL.md](MAK-0010_CHANGE_PROPOSAL.md) (OD-6, OD-7, OD-8, OD-14).
+Superseded: §2 is now normative text in MAK-0010 §3.14–§3.19, revised by the approved owner
+decisions of 2026-12-15, and §3 is folded into
+[MAK-0010_CHANGE_PROPOSAL.md](MAK-0010_CHANGE_PROPOSAL.md) (OD-6, OD-7, OD-8, OD-14). Note that OD-6
+replaced the one-project-at-a-time fence described here.
 
 Status: **working notes. Not reconciled with Codex's assessment, and not
 approved.**

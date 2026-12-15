@@ -1,4 +1,8 @@
-# Drafts for Talvik MAK4I (not yet posted)
+# Drafts for Talvik MAK4I (historical)
+
+**Superseded 2026-12-15.** Talvik MAK4I is now reachable from this workstream. The owner
+recorded OD-1–OD-20 directly (`MAK-0010-OD-1`…`20`), and round-3 progress is recorded there
+(see [MAK-0010_CHANGE_PROPOSAL.md](MAK-0010_CHANGE_PROPOSAL.md)). Do not post these drafts.
 
 These records could not be written from this session: its only MAK4I
 connection is another organization (WD Technology Solutions LLC). Post

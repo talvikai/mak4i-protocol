@@ -1,0 +1,12 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
+  "errors": [
+    "package_invalid"
+  ],
+  "note": "Every package carries audit/admin-events.jsonl, even when empty (MAK-0010 §3.10.1)."
+}

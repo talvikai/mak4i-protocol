@@ -2,9 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/export-project.schema.json",
   "title": "Exported project",
-  "description": "projects/pNNNN/project.json of an export package (MAK-0010 §3.5). Architecture-defined.",
+  "description": "projects/pNNNN/project.json of an export package (MAK-0010 §3.5).",
   "x-mak4i-schema-version": "0.4.0",
-  "x-mak4i-status": "architecture",
   "type": "object",
   "additionalProperties": false,
   "required": [

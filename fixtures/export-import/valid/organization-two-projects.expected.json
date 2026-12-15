@@ -3,11 +3,13 @@
   "errors": [],
   "authenticity": "unsigned",
   "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
   "open_conflicts": [
     "cfl_272cfd07959fd375c148e69ce913e625"
   ],
   "current_heads": 4,
   "integrity_errors": 0,
   "warnings": [],
-  "note": "Organization scope; archived project with restriction mode on (client-policies required); audit archive."
+  "note": "Organization scope; archived project with restriction mode on (client-policies required); audit history with an organization-level and an authentication event (no detail); one instance-level event withheld and counted."
 }

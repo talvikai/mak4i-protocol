@@ -7,6 +7,11 @@
   "identity_mode": "preserve",
   "authenticity": {
     "result": "unsigned",
+    "policy": "verified_or_origin_verified",
+    "origin_verification": {
+      "result": "verified",
+      "statement": "Digest read aloud by the source owner on a video call."
+    },
     "accepted_unauthenticated": true
   },
   "findings": [

@@ -3,7 +3,7 @@
 **Status:** Draft  
 **Version:** 0.4  
 **Created:** August 2026  
-**Last Updated:** 2026-11-11
+**Last Updated:** 2026-12-15
 
 ---
 
@@ -33,6 +33,7 @@ described as "MAK4I Certified".
 | **Transport: HTTP + OAuth** (`transport-http-oauth`) | Servers offering the OAuth service | All M criteria not listed elsewhere, including M16 (two real clients) |
 | **OAuth option: CIMD** (`oauth-cimd`) / **DCR** (`oauth-dcr`) | Servers enabling these registration modes | M12, M32 for the enabled mode |
 | **Server: Change feed** (`server-change-feed`), optional | Servers offering the change feed and MCP resources (MAK-0008 §14) | F1–F14, plus the server profile |
+| **Server: Migration** (`server-migration`), optional, *proposed for v0.4* | Servers offering portable export and import (MAK-0010) | EX1–EX13 and IM1–IM25 (IM24 only with `server-change-feed`), plus the server profile |
 | **Client/SDK** (`client-sdk`) | Clients and SDKs | K1–K14 |
 | **Artifact** (`artifact`) | MAK-0001 packaging metadata documents | A1–A4 |
 
@@ -218,6 +219,56 @@ suite) can map evidence to them one-to-one.
 - [ ] F12 Authorization is re-checked at delivery: a session whose principal was deactivated, whose credential or authorization was revoked, or whose `read` grant was removed receives no further notifications for that project (§14.6).
 - [ ] F13 A session receives `notifications/resources/list_changed` when the set of projects its principal can read changes (§14.6, SHOULD).
 - [ ] F14 Feeds and subscriptions never cross organizations or projects; `mak4i_changes` and subscriptions are rate-limited (§14.8).
+
+### MAK-0010: portable export and import (Migration profile)
+
+Proposed for protocol v0.4 (owner decision OD-17 of 2026-12-15); not
+approved until the owner accepts MAK-0010 revision 0.2. Criteria that
+depend on a pending decision (OD-21–OD-24) are not listed. Criteria
+involving MAK-0009 features apply only to architecture-defined data and
+are not required.
+
+**Export**
+- [ ] EX1 An export contains every version of every lineage in every state, equal in every stored field value to what `mak4i_history` returns, an omitted optional field counting as `null` (§3.4.1, MAK-0005 §A2).
+- [ ] EX2 Two exports of an unchanged scope produce identical entries other than `manifest.json` (§3.2.4).
+- [ ] EX3 No package contains a credential secret or hash, token, code, client secret, private key or password; a seeded instance with known secrets is exported and searched for each secret value and hash (§3.8.1).
+- [ ] EX4 Pending supersessions and resolutions in the scope are completed after the drain and before the snapshot, or the export fails `settle_failed`; no package contains a pending resolution record (§3.4.7).
+- [ ] EX5 Writes concurrent with an export are either wholly in or wholly out of the package (§3.4.6).
+- [ ] EX6 Only an active human owner of the source organization can export. Members (any permission), agent principals (any role), owners of other organizations and the instance operator, including through local tooling, are refused with `access_denied`; each attempt yields an admin event (§3.1.2, OD-12).
+- [ ] EX7 A project package contains no identifier or data of another organization, and no data of the organization's other projects beyond principals, grants and audit events that name it (§3.15.1).
+- [ ] EX8 The freeze scope equals the migration scope: a project export refuses writes to that project only; an organization export refuses writes to all its projects and to its shared control plane (principals, grants, client policies, OAuth clients, projects). Reads and authentication continue, other organizations accept writes, and refused writes fail `operation_pending` with reason `scope_fenced`, without effect (§3.14.2, §3.14.4, OD-6).
+- [ ] EX9 After the freeze is set, no new write in the scope starts; writes accepted before it finish before capture; a drain that exceeds its timeout fails the export with `drain_timeout` and releases the freeze (§3.14.3, OD-6).
+- [ ] EX10 A crash in any export state leaves no freeze after recovery, and recovery never releases a freeze whose export is still running; freeze set, release, expiry and recovery are audited (§3.14.5).
+- [ ] EX11 An export without a succeeded export precheck of the same actor and scope, or with one older than the documented maximum (at most 24 hours), fails `precheck_required`; a precheck changes no data; execution repeats the precheck before setting the freeze (§3.1.4, OD-7).
+- [ ] EX12 Every package contains `audit/admin-events.jsonl` with every scope-specific administrative event unchanged; instance-level, cross-organization and (project packages) other-project events are withheld and counted by reason in `manifest.audit`; no included event carries a secret, hash, network or device attribute or external-identity subject (§3.10, OD-11).
+- [ ] EX13 By default no package is written unencrypted to shared or remote storage; keys are never stored with a package; temporary files are removed after completion, failure and recovery (§3.8.4, OD-10).
+
+**Import**
+- [ ] IM1 A `preserve` import of a project package reproduces, through the tools, the same current records, conflicts (same `conflict_id`), history and resolution records as the source (§3.6).
+- [ ] IM2 A `rehome` import keeps every `artifact_id`, lineage reference and `resolution_id`, rewrites only `organization_id`, `project` and resolution `conflict_id`, and records every original value in the import record (§3.6.4, OD-4, OD-5).
+- [ ] IM3 After an import, no principal has any effective permission on the target until an owner creates a grant; imported restriction mode `on` is preserved (§3.7.2, §3.7.5).
+- [ ] IM4 Imported provenance is unchanged; no imported version is attributed to the importer (§3.6.5).
+- [ ] IM5 A modified entry, a missing or extra entry, or an altered manifest fails `integrity_failed` before anything is written, whatever the package's authenticity (§3.9).
+- [ ] IM6 An invalid signature fails the precheck. Under `verified_or_origin_verified`, an unsigned or untrusted package is refused with `origin_not_verified` unless the supplied expected digest equals the package digest, and with `authenticity_not_accepted` unless the actor accepts it; both are recorded. Under `verified_only` it is refused. An organization policy can be stricter than the instance policy, never weaker (§3.9.4–§3.9.6, OD-9).
+- [ ] IM7 Path traversal, absolute paths, duplicate names, symbolic links and limit breaches fail before extraction writes anything (§3.2).
+- [ ] IM8 Each fixture under `fixtures/export-import/` yields the documented outcome and finding codes.
+- [ ] IM9 A dry-run changes no data and writes nothing but its audit event; its plan equals the plan of the import that executes it (§3.11.3).
+- [ ] IM10 A crash at any point of an import leaves either no visible change or the completed import (§3.11.4).
+- [ ] IM11 Open conflicts in the source are open in the target; integrity errors are reproduced and reported, never repaired (§3.4.4, §3.6.6).
+- [ ] IM12 An unknown required feature, an unknown format MAJOR, or a package from a later protocol release is refused (`unsupported_feature`, `unsupported_format_version`, `unsupported_protocol_release`); an unknown optional feature is skipped whole and reported (§3.13, OD-13).
+- [ ] IM13 Records stored under protocol v0.3, with legacy identifiers and pre-v0.4 subject keys, are imported into a v0.4 target unchanged and keep working as references; a v0.4 package imports into a v0.4 target with an equal knowledge digest (§3.13.4, OD-19).
+- [ ] IM14 An owner whose precheck meets an organization, project or resolution identifier of another organization receives `identity_unavailable`, identical whether the identifier exists, is reserved by a pending import, or was archived; only the operator receives `identity_collision` (§3.15.2, OD-7).
+- [ ] IM15 Before an import completes, no tool, resource, list or feed reveals the target (§3.15.5).
+- [ ] IM16 After import, no source credential or token authenticates at the target; credential-kind client policies are never applied unchanged; no OAuth client is registered and no access is granted automatically (§3.16, OD-8).
+- [ ] IM17 The knowledge digest recomputed by the importer equals the manifest value, and is equal for `preserve` and `rehome` imports of one package (§3.18, OD-16).
+- [ ] IM18 A completed import is rolled back by archiving its projects, never purging; the number of post-import changes is reported and, when not zero, confirmation is required; the rollback is audited with actor, reason, scope, time and outcome; the import record becomes `rolled_back` (§3.17.3, OD-15).
+- [ ] IM19 An import that names no succeeded dry-run of the same actor, package digest, target organization, identity mode, mapping inputs and acceptance, or one older than the documented maximum, fails `precheck_required`; execution repeats phases 1–7 before the commit point (§3.1.4, §3.11.3, OD-7).
+- [ ] IM20 Records, version histories, resolution records, access configuration, audit history and knowledge digest are validated before the import becomes visible; any failure leaves nothing visible, ends the import `failed` with `post_import_validation_failed`, and is audited (§3.18.4, OD-16).
+- [ ] IM21 A `preserve` import whose project or organization identifier exists in the target instance fails its precheck and writes nothing; no import writes into an existing project or organization data (§3.6.2, OD-2).
+- [ ] IM22 A package `resolution_id` that exists in the target implementation is detected by the dry-run and fails the precheck under §3.15.2 (§3.6.7, OD-14).
+- [ ] IM23 The audit history is stored as a read-only archive apart from the target's events, is never replayed, and is retrievable by target owners (§3.10.5, OD-11).
+- [ ] IM24 With `server-change-feed`: an import emits no change event for restored versions; a `preserve` import starts the project's feed at the manifest's `change_sequence`, and an earlier cursor receives `cursor_expired` (§3.11.7, OD-11).
+- [ ] IM25 Removal of staged data after a failed or abandoned import deletes only items tagged with that import's `import_id` (§3.11.4, §3.17.3, OD-15).
 
 ### MAK-0008 §13: clients and SDKs (Client/SDK profile)
 

@@ -2,9 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/export-manifest.schema.json",
   "title": "Export package manifest",
-  "description": "manifest.json of a MAK4I export package (MAK-0010 §3.3). Proposed, architecture-defined: no implementation may claim support.",
+  "description": "manifest.json of a MAK4I export package (MAK-0010 §3.3).",
   "x-mak4i-schema-version": "0.4.0",
-  "x-mak4i-status": "architecture",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -19,6 +18,7 @@
     "projects",
     "features",
     "required_features",
+    "audit",
     "files",
     "sensitivity"
   ],
@@ -51,12 +51,37 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "as_of"
+        "as_of",
+        "freeze"
       ],
       "properties": {
         "as_of": {
           "$ref": "common.schema.json#/$defs/timestamp",
           "description": "The point in time the package is equivalent to (§3.4.6)."
+        },
+        "freeze": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope",
+            "set_at",
+            "captured_at"
+          ],
+          "description": "The migration-scope freeze that protected the snapshot (MAK-0010 §3.14).",
+          "properties": {
+            "scope": {
+              "enum": [
+                "organization",
+                "project"
+              ]
+            },
+            "set_at": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            "captured_at": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          }
         }
       }
     },
@@ -176,7 +201,7 @@
       "items": {
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
-        "description": "Feature name (MAK-0010 §3.13). Defined in this revision: client-policies, audit-archive, mak0009-resources, mak0009-rules, mak0009-org-knowledge. Later revisions may add names, so importers must not reject an unknown name by schema: they apply §3.13.2."
+        "description": "Feature name (MAK-0010 §3.13). Defined in this revision: client-policies, oauth-clients, mak0009-resources, mak0009-rules, mak0009-org-knowledge. Later revisions may add names, so importers must not reject an unknown name by schema: they apply §3.13.2."
       }
     },
     "required_features": {
@@ -185,9 +210,47 @@
       "items": {
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
-        "description": "Feature name (MAK-0010 §3.13). Defined in this revision: client-policies, audit-archive, mak0009-resources, mak0009-rules, mak0009-org-knowledge. Later revisions may add names, so importers must not reject an unknown name by schema: they apply §3.13.2."
+        "description": "Feature name (MAK-0010 §3.13). Defined in this revision: client-policies, oauth-clients, mak0009-resources, mak0009-rules, mak0009-org-knowledge. Later revisions may add names, so importers must not reject an unknown name by schema: they apply §3.13.2."
       },
       "description": "Subset of features an importer must implement (§3.13). The subset rule is checked by importers, not by this schema."
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "included",
+        "withheld",
+        "redacted"
+      ],
+      "description": "Audit history summary (MAK-0010 §3.10): events included, events withheld by reason (counts only), and events whose detail was reduced.",
+      "properties": {
+        "included": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "withheld": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "instance_or_cross_organization",
+            "other_project"
+          ],
+          "properties": {
+            "instance_or_cross_organization": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "other_project": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "redacted": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     },
     "files": {
       "type": "array",
@@ -308,7 +371,7 @@
           }
         }
       },
-      "description": "Exporter warnings, e.g. a grant changed between two project snapshots (MAK-0010 §3.14.2)."
+      "description": "Exporter warnings (MAK-0010 §3.12.3)."
     }
   },
   "allOf": [

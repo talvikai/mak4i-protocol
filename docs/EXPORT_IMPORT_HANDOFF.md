@@ -2,7 +2,7 @@
 
 **For:** the specification owner, for decisions; ChatGPT or Codex, to
 record in `talvikai/mak4i-protocol` and `talvikai/mak4i-reference`.
-**Superseded for decisions by [MAK-0010_CHANGE_PROPOSAL.md](MAK-0010_CHANGE_PROPOSAL.md) (round 2, OD-1–OD-20).**
+**Superseded for decisions by [MAK-0010_CHANGE_PROPOSAL.md](MAK-0010_CHANGE_PROPOSAL.md) (round 3: OD-1–OD-20 approved 2026-12-15).**
 **State:** proposal. Nothing here is approved, merged, released or
 implemented. These files were prepared on a local branch,
 `proposal/export-import`, based on `main` `6fb94a7`. Neither repository has
