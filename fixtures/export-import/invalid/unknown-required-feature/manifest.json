@@ -30,7 +30,8 @@
         "lineages": 6,
         "resolutions": 1,
         "grants": 2
-      }
+      },
+      "knowledge_sha256": "4e91078a8a655b6ecc1dac55c255dacc9fb82c6b5a23edbe5dc04585b99d1fbd"
     }
   ],
   "features": [

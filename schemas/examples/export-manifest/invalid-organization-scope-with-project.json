@@ -30,7 +30,8 @@
         "lineages": 6,
         "resolutions": 1,
         "grants": 2
-      }
+      },
+      "knowledge_sha256": "4e91078a8a655b6ecc1dac55c255dacc9fb82c6b5a23edbe5dc04585b99d1fbd"
     },
     {
       "path": "p0002",
@@ -41,7 +42,8 @@
         "resolutions": 0,
         "grants": 2,
         "client_policies": 1
-      }
+      },
+      "knowledge_sha256": "e2c6b6c8ae5312da8005dc56eda4257454a8cc441ad80cf684463da8c339900f"
     }
   ],
   "features": [

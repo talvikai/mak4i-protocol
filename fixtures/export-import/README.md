@@ -52,6 +52,7 @@ Every other package changes one thing:
 | `invalid/pending-resolution` | `pending` resolution record | `package_invalid` |
 | `invalid/record-wrong-project` | Record of another project | `package_invalid` |
 | `invalid/unknown-required-feature` | `required_features: ["mak0099-future"]` | `unsupported_feature` |
+| `invalid/knowledge-digest-mismatch` | Intact entries, wrong `knowledge_sha256` | `knowledge_digest_mismatch` |
 | `invalid/format-major-2` | `format_version: "2.0"` | `unsupported_format_version` |
 | `invalid/zip-path-traversal.mak4i.zip` | ZIP entry `projects/p0001/../../escape.txt` | `container_invalid` |
 

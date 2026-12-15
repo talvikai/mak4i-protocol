@@ -164,6 +164,10 @@
                     }
                   }
                 }
+              },
+              "knowledge_sha256": {
+                "$ref": "common.schema.json#/$defs/sha256",
+                "description": "Recomputed knowledge digest (MAK-0010 §3.18)."
               }
             }
           }
@@ -218,6 +222,33 @@
               "const": 0
             }
           }
+        },
+        "client_map": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source_client_id",
+              "mapping"
+            ],
+            "properties": {
+              "source_client_id": {
+                "$ref": "common.schema.json#/$defs/nonEmptyString"
+              },
+              "mapping": {
+                "enum": [
+                  "unmapped",
+                  "self",
+                  "re_registered"
+                ]
+              },
+              "target_client_id": {
+                "$ref": "common.schema.json#/$defs/nonEmptyString"
+              }
+            }
+          },
+          "description": "OAuth client mapping (MAK-0010 §3.16.2)."
         }
       }
     },

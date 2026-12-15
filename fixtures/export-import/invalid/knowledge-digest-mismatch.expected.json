@@ -1,0 +1,10 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "errors": [
+    "knowledge_digest_mismatch"
+  ],
+  "note": "Entries are intact but the declared knowledge digest is wrong (MAK-0010 §3.18)."
+}

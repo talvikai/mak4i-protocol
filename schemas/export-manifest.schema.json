@@ -103,7 +103,8 @@
         "required": [
           "path",
           "project_id",
-          "counts"
+          "counts",
+          "knowledge_sha256"
         ],
         "properties": {
           "path": {
@@ -161,6 +162,10 @@
                 "minimum": 0
               }
             }
+          },
+          "knowledge_sha256": {
+            "$ref": "common.schema.json#/$defs/sha256",
+            "description": "Knowledge digest of the project (MAK-0010 §3.18): independent of identity mode."
           }
         }
       }
@@ -199,7 +204,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "pattern": "^(organization\\.json|directory/principals\\.jsonl|audit/admin-events\\.jsonl|org/distributable-artifacts\\.jsonl|projects/p[0-9]{4}/(project\\.json|records\\.jsonl|resolutions\\.jsonl|grants\\.jsonl|client-policies\\.jsonl|resources\\.jsonl|resource-groups\\.jsonl|artifact-pins\\.jsonl))$"
+            "pattern": "^(organization\\.json|directory/principals\\.jsonl|audit/admin-events\\.jsonl|org/distributable-artifacts\\.jsonl|org/oauth-clients\\.jsonl|projects/p[0-9]{4}/(project\\.json|records\\.jsonl|resolutions\\.jsonl|grants\\.jsonl|client-policies\\.jsonl|resources\\.jsonl|resource-groups\\.jsonl|artifact-pins\\.jsonl))$"
           },
           "bytes": {
             "type": "integer",
@@ -283,6 +288,27 @@
           }
         }
       }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z_]+$"
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/nonEmptyString"
+          }
+        }
+      },
+      "description": "Exporter warnings, e.g. a grant changed between two project snapshots (MAK-0010 §3.14.2)."
     }
   },
   "allOf": [

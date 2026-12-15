@@ -18,7 +18,7 @@ part of any release until a maintainer approves and tags it.
   compatibility. Open items EI-O1–EI-O9.
 - **Additive, architecture-defined schemas:** `export-manifest`,
   `export-organization`, `export-project`, `import-report`, with examples.
-- **Fixtures:** `fixtures/export-import/` (5 valid, 11 invalid packages),
+- **Fixtures:** `fixtures/export-import/` (5 valid, 12 invalid packages),
   built and checked by `scripts/export_fixtures.py`.
 - **Review record:** [docs/EXPORT_IMPORT_ASSESSMENT.md](docs/EXPORT_IMPORT_ASSESSMENT.md)
   and [docs/EXPORT_IMPORT_HANDOFF.md](docs/EXPORT_IMPORT_HANDOFF.md).

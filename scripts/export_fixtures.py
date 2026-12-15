@@ -77,6 +77,26 @@ def rec(aid, lineage, version, status, title, content, by, at, *, subject=None, 
     return r
 
 
+def _strip(obj: dict, drop: tuple) -> dict:
+    return {k: v for k, v in obj.items() if k not in drop and v is not None}
+
+
+def canonical(obj) -> bytes:
+    # RFC 8785 for this data: no floats, ASCII keys, so sorted keys and minimal separators match JCS.
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def knowledge_digest(records: list[dict], resolutions: list[dict]) -> str:
+    """MAK-0010 §3.18: independent of organization/project identifiers and of identity mode."""
+    h = hashlib.sha256(b"mak4i-knowledge-v1\n")
+    for r in sorted(records, key=lambda r: (r["lineage_id"], int(r["version"].split(".")[0]))):
+        h.update(canonical(_strip(r, ("organization_id", "project"))) + b"\n")
+    h.update(b"--\n")
+    for r in sorted(resolutions, key=lambda r: r["resolution_id"]):
+        h.update(canonical(_strip(r, ("organization_id", "project", "conflict_id"))) + b"\n")
+    return h.hexdigest()
+
+
 def conflict_id(org, project, rtype, key, generation) -> str:
     raw = f"{org}\n{project}\n{rtype}\n{normalize(key)}\n{generation}".encode()
     return "cfl_" + hashlib.sha256(raw).hexdigest()[:32]
@@ -163,7 +183,8 @@ def package(scope: str, projects: list[dict], *, features=(), required=(), extra
         if "client_policies" in p:
             files[f"{d}/client-policies.jsonl"] = jsonl(p["client_policies"])
             counts["client_policies"] = len(p["client_policies"])
-        entries.append({"path": f"p{i:04d}", "project_id": p["project"]["project_id"], "counts": counts})
+        entries.append({"path": f"p{i:04d}", "project_id": p["project"]["project_id"], "counts": counts,
+                        "knowledge_sha256": knowledge_digest(p["records"], p["resolutions"])})
     files.update(extra or {})
     manifest = {
         "format": "mak4i-export", "format_version": format_version,
@@ -285,6 +306,11 @@ def fixtures() -> dict[str, tuple[dict | bytes, dict]]:
 
     out["invalid/unknown-required-feature"] = (package("project", [basic], features=["mak0099-future"], required=["mak0099-future"]),
         fail | {"errors": ["unsupported_feature"], "note": "Required feature the importer does not implement."})
+
+    dm = package("project", [basic])
+    rewrite_manifest(dm, lambda m: m["projects"][0].update(knowledge_sha256="0" * 64))
+    out["invalid/knowledge-digest-mismatch"] = (dm, fail | {"errors": ["knowledge_digest_mismatch"],
+        "note": "Entries are intact but the declared knowledge digest is wrong (MAK-0010 §3.18)."})
 
     out["invalid/format-major-2"] = (package("project", [basic], format_version="2.0"),
         fail | {"errors": ["unsupported_format_version"], "note": "Unknown format MAJOR."})
@@ -531,6 +557,8 @@ def verify(path: Path, accept_unauthenticated: bool, anchors) -> dict:
                     if res["state"] == "completed" and (tgt is None or (eff["effect"] == "withdrawn" and tgt["status"] != "withdrawn")):
                         raise Reject("package_invalid", f"{d}/resolutions.jsonl:{n}: effect disagrees with records")
                 resolutions.append(res)
+            if knowledge_digest(records, resolutions) != entry["knowledge_sha256"]:
+                raise Reject("knowledge_digest_mismatch", f"{d}: knowledge digest differs from manifest")
             res_ids = {r["resolution_id"] for r in resolutions}
             for r in records:
                 if r.get("resolution_id") and r["resolution_id"] not in res_ids:

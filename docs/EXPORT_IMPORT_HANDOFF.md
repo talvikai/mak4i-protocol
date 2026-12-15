@@ -2,6 +2,7 @@
 
 **For:** the specification owner, for decisions; ChatGPT or Codex, to
 record in `talvikai/mak4i-protocol` and `talvikai/mak4i-reference`.
+**Superseded for decisions by [MAK-0010_CHANGE_PROPOSAL.md](MAK-0010_CHANGE_PROPOSAL.md) (round 2, OD-1–OD-20).**
 **State:** proposal. Nothing here is approved, merged, released or
 implemented. These files were prepared on a local branch,
 `proposal/export-import`, based on `main` `6fb94a7`. Neither repository has
@@ -29,7 +30,7 @@ been written to.
 | `schemas/export-project.schema.json` | `project.json` entry. |
 | `schemas/import-report.schema.json` | Import and dry-run report. |
 | `schemas/examples/{export-manifest,export-organization,export-project,import-report}/` | 21 valid and invalid examples. |
-| `fixtures/export-import/` | 16 test packages (5 valid, 11 invalid) with expected outcomes, and a test trust anchor. |
+| `fixtures/export-import/` | 17 test packages (5 valid, 12 invalid) with expected outcomes, and a test trust anchor (count as of round 2). |
 | `scripts/export_fixtures.py` | Deterministic fixture builder, and a small reference verifier for import phases 1–7. |
 | `STANDARDS.md`, `SPEC.md`, `CHANGELOG.md` (Unreleased), `.gitignore` | Listing as "proposed", and the changelog entry. ZIP fixtures are un-ignored. |
 
@@ -37,7 +38,7 @@ All four new schemas are marked `x-mak4i-status: architecture`. CONFORMANCE.md
 is unchanged. Both checks pass:
 - `python scripts/validate_protocol.py`: all seven checks, including links,
   status and consistency;
-- `python scripts/export_fixtures.py check`: 16 of 16 fixtures give their
+- `python scripts/export_fixtures.py check`: every fixture (17 as of round 2) gives its
   expected outcome.
 
 ## 2. Proposed requirements (summary of MAK-0010 §3)
