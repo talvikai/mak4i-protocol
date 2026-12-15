@@ -11,6 +11,7 @@
     "outcome",
     "package_digest",
     "package_id",
+    "purpose",
     "identity_mode",
     "authenticity",
     "findings"
@@ -28,8 +29,12 @@
     "operation": {
       "enum": [
         "import",
-        "dry_run"
-      ]
+        "dry_run",
+        "activate",
+        "cancel",
+        "target_retire"
+      ],
+      "description": "dry_run and import (MAK-0010 §3.11); the target-side transfer steps (§3.20)."
     },
     "outcome": {
       "enum": [
@@ -44,6 +49,13 @@
     "package_id": {
       "type": "string",
       "pattern": "^pkg_"
+    },
+    "purpose": {
+      "enum": [
+        "transfer",
+        "copy"
+      ],
+      "description": "transfer: exclusive ownership moves to the target; copy: an independent copy (MAK-0010 §3.20.1)."
     },
     "identity_mode": {
       "enum": [
@@ -97,8 +109,34 @@
             "statement": {
               "type": "string",
               "description": "The actor's statement of how the expected digest was obtained, recorded as given."
+            },
+            "exporter_principal_id": {
+              "$ref": "common.schema.json#/$defs/principalId",
+              "description": "The exporting owner who confirmed the digest; must equal the manifest's exported_by (MAK-0010 §3.9.6)."
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "result": {
+                    "const": "verified"
+                  }
+                },
+                "required": [
+                  "result"
+                ]
+              },
+              "then": {
+                "required": [
+                  "result",
+                  "statement",
+                  "exporter_principal_id"
+                ]
+              },
+              "description": "A verified origin records the statement and the confirming exporter."
+            }
+          ]
         },
         "accepted_unauthenticated": {
           "type": "boolean"
@@ -207,6 +245,26 @@
               "knowledge_sha256": {
                 "$ref": "common.schema.json#/$defs/sha256",
                 "description": "Recomputed knowledge digest (MAK-0010 §3.18)."
+              },
+              "resolution_id_map": {
+                "type": "array",
+                "description": "Copy imports: original and new resolution identifiers (MAK-0010 §3.6.7).",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "target"
+                  ],
+                  "properties": {
+                    "source": {
+                      "$ref": "common.schema.json#/$defs/resolutionId"
+                    },
+                    "target": {
+                      "$ref": "common.schema.json#/$defs/resolutionId"
+                    }
+                  }
+                }
               }
             }
           }
@@ -413,6 +471,47 @@
     },
     "created_at": {
       "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "awaiting_cutover",
+        "completed",
+        "failed",
+        "cancelled",
+        "rolled_back",
+        "retired"
+      ],
+      "description": "Import record state after this operation (MAK-0010 §3.17.2). Not for a dry-run."
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sha256",
+        "direction"
+      ],
+      "description": "A migration receipt this operation issued or verified (MAK-0010 §3.20.9).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "target_ready",
+            "source_retired",
+            "target_cancelled",
+            "target_retired"
+          ]
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "direction": {
+          "enum": [
+            "issued",
+            "accepted"
+          ]
+        }
+      }
     }
   },
   "allOf": [
@@ -486,6 +585,11 @@
             {
               "required": [
                 "validation"
+              ]
+            },
+            {
+              "required": [
+                "state"
               ]
             }
           ]
@@ -565,6 +669,163 @@
         }
       },
       "description": "Accepting an unsigned or untrusted package records its origin verification."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "import"
+          },
+          "outcome": {
+            "const": "succeeded"
+          },
+          "purpose": {
+            "const": "transfer"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome",
+          "purpose"
+        ]
+      },
+      "then": {
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "const": "awaiting_cutover"
+          }
+        }
+      },
+      "description": "A succeeded transfer import waits for cutover, invisible (§3.20.3)."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "import"
+          },
+          "outcome": {
+            "const": "succeeded"
+          },
+          "purpose": {
+            "const": "copy"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome",
+          "purpose"
+        ]
+      },
+      "then": {
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "const": "completed"
+          }
+        }
+      },
+      "description": "A succeeded copy import is completed and visible (§3.20.10)."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "enum": [
+              "activate",
+              "cancel",
+              "target_retire"
+            ]
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "purpose": {
+            "const": "transfer"
+          }
+        }
+      },
+      "description": "The target-side transfer steps apply to transfers only and report the resulting state."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "activate"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "state",
+          "receipt"
+        ],
+        "properties": {
+          "state": {
+            "const": "completed"
+          },
+          "receipt": {
+            "properties": {
+              "kind": {
+                "const": "source_retired"
+              },
+              "direction": {
+                "const": "accepted"
+              }
+            }
+          }
+        }
+      },
+      "description": "Activation verified a source_retired receipt (§3.20.4)."
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "const": "transfer"
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "plan": {
+            "properties": {
+              "projects": {
+                "items": {
+                  "not": {
+                    "required": [
+                      "resolution_id_map"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "A transfer keeps resolution identifiers (§3.6.7)."
     }
   ],
   "patternProperties": {

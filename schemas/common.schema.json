@@ -161,6 +161,7 @@
               "server-project-records",
               "server-client-policies",
               "server-change-feed",
+              "server-migration",
               "transport-stdio",
               "transport-http-credential",
               "transport-http-oauth",

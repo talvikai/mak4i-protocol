@@ -9,13 +9,18 @@
   },
   "package_id": "pkg_11111111-0000-4000-8000-000000000000",
   "scope": "project",
+  "purpose": "copy",
+  "exported_by": {
+    "principal_id": "prn_11111111-1111-4111-8111-111111111111"
+  },
   "exported_at": "2026-12-10T12:00:00Z",
   "snapshot": {
     "as_of": "2026-12-10T12:00:00Z",
     "freeze": {
       "scope": "project",
       "set_at": "2026-12-10T11:59:40Z",
-      "captured_at": "2026-12-10T12:00:00Z"
+      "captured_at": "2026-12-10T12:00:00Z",
+      "generation": 1
     }
   },
   "exporter": {
@@ -36,24 +41,24 @@
         "resolutions": 1,
         "grants": 2
       },
-      "knowledge_sha256": "7790ea25e92539c046729a07aefd3a9c3b575452b4b2b70d9fa820d17c60fd97"
+      "knowledge_sha256": "3fd7c9963640be4846af145b2ec2b4960d284d8c3fb158380b60081ccd250837"
     }
   ],
   "features": [],
   "required_features": [],
   "audit": {
-    "included": 1,
+    "included": 2,
     "withheld": {
-      "instance_or_cross_organization": 0,
-      "other_project": 0
+      "cross_organization_target": 0,
+      "other_scope_target": 0
     },
     "redacted": 0
   },
   "files": [
     {
       "path": "audit/admin-events.jsonl",
-      "bytes": 412,
-      "sha256": "1144840c1bd6e7558fd7e24fb3bdeb11f92c073ce261d71852322218f32e3a0b",
+      "bytes": 833,
+      "sha256": "53f1418b13e9f5e44ccf1cd228d8b35c00cc7112559d8fafcc397e7dcf787bf4",
       "media_type": "application/jsonl"
     },
     {

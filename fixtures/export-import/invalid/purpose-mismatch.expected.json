@@ -1,0 +1,13 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
+  "errors": [
+    "package_invalid"
+  ],
+  "import_purpose": "copy",
+  "note": "A transfer package imported as a copy (MAK-0010 §3.20.1)."
+}

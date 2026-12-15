@@ -11,5 +11,5 @@
   "current_heads": 4,
   "integrity_errors": 0,
   "warnings": [],
-  "note": "Organization scope; archived project with restriction mode on (client-policies required); audit history with an organization-level and an authentication event (no detail); one instance-level event withheld and counted."
+  "note": "Organization scope; archived project with restriction mode on (client-policies required); audit history with an organization-level and an authentication event (no detail); one eligible event naming another organization withheld and counted; instance-level events are not eligible and not counted (MAK-0010 §3.10.3)."
 }

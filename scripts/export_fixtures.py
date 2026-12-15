@@ -6,11 +6,14 @@
 
 `check` is a small reference *verifier* for import phases 1-7 of MAK-0010
 §3.11 (container, integrity, authenticity with signature policy and origin
-verification, format and protocol compatibility, entries, package semantics
-including the audit history, recomputed state). For every package that
-passes, it also re-homes the data in memory and checks that the knowledge
-digest is unchanged (§3.18). It writes nothing and imports nothing. It is
-test tooling, not a conforming importer.
+verification, purpose, format and protocol compatibility, entries, package
+semantics including the audit history, recomputed state). For every package
+that passes, it also re-homes the data and performs a copy's resolution
+identifier remapping in memory, and checks that the knowledge digest is
+unchanged (§3.18). It also checks the digest test vectors
+(digest-vectors.json, RFC 8785 included) and the audit selection rules of
+§3.10 against unrelated activity. It writes nothing and imports nothing. It
+is test tooling, not a conforming importer.
 
 The signing key used for the signed fixture is derived from a public,
 fixed seed (TEST_SEED below). It is a TEST KEY ONLY: anyone can derive it.
@@ -84,17 +87,63 @@ def rec(aid, lineage, version, status, title, content, by, at, *, subject=None, 
     return r
 
 
+EMPTY_EQUIVALENT = {"tags": [], "rationale": ""}  # MAK-0005: empty and omitted are equal for these fields
+
+
 def _strip(obj: dict, drop: tuple) -> dict:
-    return {k: v for k, v in obj.items() if k not in drop and v is not None}
+    """R(x) of MAK-0010 §3.18.2: top-level members only; nested values are kept exactly as stored."""
+    return {k: v for k, v in obj.items()
+            if k not in drop and v is not None and not (k in EMPTY_EQUIVALENT and v == EMPTY_EQUIVALENT[k])}
+
+
+def es_number(x) -> str:
+    """ECMAScript Number serialization, as RFC 8785 §3.2.2.3 requires."""
+    from decimal import Decimal
+    if isinstance(x, bool) or (isinstance(x, float) and (x != x or x in (float("inf"), float("-inf")))):
+        raise ValueError("not a JSON number")
+    if x == 0:
+        return "0"
+    d = Decimal(repr(x)) if isinstance(x, float) else Decimal(x)
+    sign, digits, exp = d.as_tuple()
+    ds = "".join(map(str, digits)).rstrip("0") or "0"
+    exp += len("".join(map(str, digits))) - len(ds)
+    k, n = len(ds), exp + len(ds)
+    if k <= n <= 21:
+        out = ds + "0" * (n - k)
+    elif 0 < n <= 21:
+        out = ds[:n] + "." + ds[n:]
+    elif -6 < n <= 0:
+        out = "0." + "0" * (-n) + ds
+    else:
+        e = n - 1
+        out = ds[0] + ("." + ds[1:] if k > 1 else "") + "e" + ("+" if e >= 0 else "-") + str(abs(e))
+    return ("-" if sign else "") + out
+
+
+def _jcs(o) -> str:
+    if o is None:
+        return "null"
+    if o is True or o is False:
+        return "true" if o else "false"
+    if isinstance(o, (int, float)):
+        return es_number(o)
+    if isinstance(o, str):
+        return json.dumps(o, ensure_ascii=False)
+    if isinstance(o, list):
+        return "[" + ",".join(_jcs(v) for v in o) + "]"
+    if isinstance(o, dict):  # members sorted by the UTF-16 code units of their names (RFC 8785 §3.2.3)
+        items = sorted(o.items(), key=lambda kv: kv[0].encode("utf-16-be"))
+        return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + _jcs(v) for k, v in items) + "}"
+    raise TypeError(type(o))
 
 
 def canonical(obj) -> bytes:
-    # RFC 8785 for this data: no floats, ASCII keys, so sorted keys and minimal separators match JCS.
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    """JSON Canonicalization Scheme (RFC 8785)."""
+    return _jcs(obj).encode("utf-8")
 
 
 def knowledge_digest(records: list[dict], resolutions: list[dict]) -> str:
-    """MAK-0010 §3.18: independent of organization/project identifiers and of identity mode."""
+    """MAK-0010 §3.18: independent of organization/project identifiers, identity mode and purpose."""
     h = hashlib.sha256(b"mak4i-knowledge-v1\n")
     for r in sorted(records, key=lambda r: (r["lineage_id"], int(r["version"].split(".")[0]))):
         h.update(canonical(_strip(r, ("organization_id", "project"))) + b"\n")
@@ -176,6 +225,102 @@ EVENTS = [
 ]
 
 
+GOVERNANCE_PREFIXES = ("principal.", "credential.", "oauth_authorization.", "oauth_client.")
+GOVERNANCE_ACTIONS = ("organization.suspend", "organization.reactivate", "organization.export_exception_grant",
+                      "organization.export_exception_revoke", "organization.export_exception_expire")
+
+
+def governance(action: str) -> bool:
+    return action.startswith(GOVERNANCE_PREFIXES) or action in GOVERNANCE_ACTIONS
+
+
+def select_audit(events, org, project, directory, clients=frozenset()):
+    """MAK-0010 §3.10.1-§3.10.4 (I-6): (included, withheld counts, redacted). project=None for an organization package."""
+    included, withheld, redacted = [], {"cross_organization_target": 0, "other_scope_target": 0}, 0
+    for ev in events:
+        if ev["organization_id"] != org:  # instance-level or another organization's own event: not eligible, not counted
+            continue
+        t = ev["targets"]
+        names_project = t.get("project_id")
+        named_principals = {v for k, v in t.items() if k == "principal_id"}
+        named_clients = {v for k, v in t.items() if k == "client_id"}
+        if project is None:
+            eligible, relevant_org_event = True, False
+        elif names_project == project:
+            eligible, relevant_org_event = True, False
+        elif names_project is None and governance(ev["action"]) and (
+                (named_principals & directory) or (named_clients & clients) or not (named_principals | named_clients)):
+            eligible, relevant_org_event = True, True
+        else:
+            eligible = False
+        if not eligible:
+            continue
+        if t.get("organization_id") not in (None, org):
+            withheld["cross_organization_target"] += 1
+            continue
+        if project is not None and ((names_project not in (None, project)) or (named_principals - directory)
+                                    or (named_clients - clients)):
+            withheld["other_scope_target"] += 1
+            continue
+        ev = dict(ev)
+        if "detail" in ev and (relevant_org_event or ev["action"].split(".")[0] in ("credential", "oauth_client", "oauth_authorization")):
+            del ev["detail"]; redacted += 1
+        included.append(ev)
+    return included, withheld, redacted
+
+
+RES2 = "res_6a1d3b0f9c8e5d4b"
+RES3 = "res_7b2e4c1a0d9f6e5c"
+RES4 = "res_8c3f5d2b1e0a7f6d"
+
+
+def resolution(rid, project, subject, generation, action, params, candidates, effects, heads, state="completed", at=None):
+    return {"resolution_id": rid, "conflict_id": conflict_id(ORG, project, "decision", subject, generation),
+            "organization_id": ORG, "project": project, "artifact_type": "decision", "subject_key": subject,
+            "generation": generation, "action": action, "parameters": params, "reason": f"{action} for {subject}.",
+            "candidate_artifact_ids": candidates, "actor": prov(OWNER, at or T1), "permission": "resolve",
+            "effects": effects, "resulting_heads": heads, "state": state, "idempotency_key": None,
+            "created_at": at or T1, "completed_at": at or T1}
+
+
+def all_actions_project(project=PRJ) -> dict:
+    """Every resolution action and an aborted record (Codex R6), on top of the basic project."""
+    p = basic_project(project)
+    g1, g2, h1 = art("1"), art("2"), art("3")
+    i1, i2, j1, j2 = art("4"), art("5"), art("6"), art("8")
+    p["records"] += [
+        # merge: g1 superseded by merged g2 (merged_from both candidates), h1 withdrawn
+        rec(g1, g1, "1.0", "superseded", "Cache", "Cache for one hour.", OWNER, T0, subject="cache-policy", superseded_by=g2, project=project),
+        dict(rec(g2, g1, "2.0", "active", "Cache", "Cache for one hour; purge on deploy.", OWNER, T1, subject="cache-policy",
+                 supersedes=g1, resolution_id=RES2, project=project), merged_from=[g1, h1]),
+        rec(h1, h1, "1.0", "withdrawn", "Cache", "Purge on deploy.", AGENT, T0, subject="cache-policy", resolution_id=RES2, project=project),
+        # separate_subjects: both candidates superseded by versions carrying new keys
+        rec(i1, i1, "1.0", "superseded", "Region", "Host in Frankfurt.", OWNER, T0, subject="region", superseded_by=i2, project=project),
+        rec(i2, i1, "2.0", "active", "Region", "Host in Frankfurt.", OWNER, T1, subject="region-eu", supersedes=i1,
+            resolution_id=RES3, project=project),
+        rec(j1, j1, "1.0", "superseded", "Region", "Host in Virginia.", AGENT, T0, subject="region", superseded_by=j2, project=project),
+        rec(j2, j1, "2.0", "active", "Region", "Host in Virginia.", AGENT, T1, subject="region-us", supersedes=j1,
+            resolution_id=RES3, project=project),
+    ]
+    p["records"].sort(key=lambda r: (r["lineage_id"], int(r["version"].split(".")[0])))
+    p["resolutions"] += [
+        resolution(RES2, project, "cache-policy", 0, "merge", {"into_artifact_id": g1, "content": "Cache for one hour; purge on deploy."},
+                   [g1, h1], [{"artifact_id": g1, "effect": "superseded", "successor_artifact_id": g2},
+                              {"artifact_id": h1, "effect": "withdrawn", "successor_artifact_id": None}],
+                   [{"subject_key": "cache-policy", "artifact_id": g2}]),
+        resolution(RES3, project, "region", 0, "separate_subjects",
+                   {"assignments": [{"artifact_id": i1, "subject_key": "region-eu"}, {"artifact_id": j1, "subject_key": "region-us"}]},
+                   [i1, j1], [{"artifact_id": i1, "effect": "superseded", "successor_artifact_id": i2},
+                              {"artifact_id": j1, "effect": "superseded", "successor_artifact_id": j2}],
+                   [{"subject_key": "region-eu", "artifact_id": i2}, {"subject_key": "region-us", "artifact_id": j2}]),
+        # aborted attempt on the still-open database-choice conflict: no effects, conflict stays open
+        resolution(RES4, project, "database-choice", 0, "select_winner", {"winner_artifact_id": art("b")},
+                   [art("b"), art("c")], [], [], state="aborted"),
+    ]
+    p["resolutions"].sort(key=lambda r: r["resolution_id"])
+    return p
+
+
 def jsonl(rows) -> bytes:
     return b"".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")).encode() + b"\n" for r in rows)
 
@@ -186,10 +331,10 @@ def jdoc(obj) -> bytes:
 
 def package(scope: str, projects: list[dict], *, features=(), required=(), extra=None, integrity_findings=None,
             package_n: str = "1", format_version="1.0", principals=PRINCIPALS, events=None, withheld=None,
-            protocol="0.4", with_audit=True) -> dict[str, bytes]:
+            protocol="0.4", with_audit=True, purpose="copy", exported_by=OWNER) -> dict[str, bytes]:
     files: dict[str, bytes] = {"organization.json": jdoc(ORGANIZATION), "directory/principals.jsonl": jsonl(principals)}
-    if events is None:  # default audit history: the project-scoped grant event (MAK-0010 §3.10.1)
-        events = [EVENTS[0]]
+    if events is None:  # default: a project event and a project-relevant organization event (MAK-0010 §3.10.1, I-6)
+        events = [EVENTS[0], EVENTS[2]]
     events = sorted(events, key=lambda e: (e["occurred_at"], e["event_id"]))
     if with_audit:
         files["audit/admin-events.jsonl"] = jsonl(events)
@@ -212,13 +357,14 @@ def package(scope: str, projects: list[dict], *, features=(), required=(), extra
         "format": "mak4i-export", "format_version": format_version,
         "protocol": {"version": protocol, "profiles": ["server-project-records"]},
         "package_id": f"pkg_{package_n * 8}-0000-4000-8000-000000000000", "scope": scope,
+        "purpose": purpose, "exported_by": {"principal_id": exported_by},
         "exported_at": T_EXPORT,
-        "snapshot": {"as_of": T_EXPORT, "freeze": {"scope": scope, "set_at": T_FREEZE, "captured_at": T_EXPORT}},
+        "snapshot": {"as_of": T_EXPORT, "freeze": {"scope": scope, "set_at": T_FREEZE, "captured_at": T_EXPORT, "generation": 1}},
         "exporter": {"name": "fixture-builder", "version": "0.1"},
         "source": {"organization_id": ORG} | ({"project_id": projects[0]["project"]["project_id"]} if scope == "project" else {}),
         "projects": entries, "features": list(features), "required_features": list(required),
         "audit": {"included": len(events) if with_audit else 0,
-                  "withheld": withheld or {"instance_or_cross_organization": 0, "other_project": 0}, "redacted": 0},
+                  "withheld": withheld or {"cross_organization_target": 0, "other_scope_target": 0}, "redacted": 0},
         "files": [{"path": k, "bytes": len(v), "sha256": hashlib.sha256(v).hexdigest(),
                    "media_type": "application/jsonl" if k.endswith(".jsonl") else "application/json"}
                   for k, v in sorted(files.items())],
@@ -291,11 +437,23 @@ def fixtures() -> dict[str, tuple[dict | bytes, dict]]:
         "principal_id": AGENT, "project_id": PRJ2, "client": {"kind": "credential", "id": "cred_44444444-4444-4444-8444-444444444444"},
         "permissions": ["read"], "created_at": T0, "updated_at": T0}]
     org = package("organization", [basic, p2], features=["client-policies"], required=["client-policies"],
-                  events=EVENTS, withheld={"instance_or_cross_organization": 1, "other_project": 0}, package_n="2")
+                  events=EVENTS, withheld={"cross_organization_target": 1, "other_scope_target": 0}, package_n="2")
     out["valid/organization-two-projects"] = (org, ok | {"current_heads": 4, "warnings": [],
         "note": "Organization scope; archived project with restriction mode on (client-policies required); "
                 "audit history with an organization-level and an authentication event (no detail); "
-                "one instance-level event withheld and counted."})
+                "one eligible event naming another organization withheld and counted; instance-level events "
+                "are not eligible and not counted (MAK-0010 §3.10.3)."})
+
+    out["valid/project-transfer"] = (package("project", [basic], purpose="transfer", package_n="4"),
+        ok | {"warnings": [], "import_purpose": "transfer",
+              "note": "Transfer package (MAK-0010 §3.20.1): imported only as a transfer; resolution identifiers kept."})
+
+    acts = all_actions_project()
+    out["valid/project-all-resolution-actions"] = (package("project", [acts], package_n="5"),
+        ok | {"warnings": [], "current_heads": 6,
+              "note": "select_winner, merge and separate_subjects records, plus an aborted attempt that leaves the "
+                      "conflict open; a copy remaps every resolution_id consistently and the restored digest is "
+                      "unchanged (MAK-0010 §3.6.7, §3.18.2, Codex R6)."})
 
     broken = copy.deepcopy(basic)
     broken["records"].append(rec(art("7"), art("7"), "1.0", "superseded", "Orphan", "Successor lost.", OWNER, T0,
@@ -379,6 +537,31 @@ def fixtures() -> dict[str, tuple[dict | bytes, dict]]:
     out["invalid/knowledge-digest-mismatch"] = (dm, fail | {"errors": ["knowledge_digest_mismatch"],
         "note": "Entries are intact but the declared knowledge digest is wrong (MAK-0010 §3.18)."})
 
+    out["invalid/purpose-mismatch"] = (package("project", [basic], purpose="transfer", package_n="4"),
+        fail | {"errors": ["package_invalid"], "import_purpose": "copy",
+                "note": "A transfer package imported as a copy (MAK-0010 §3.20.1)."})
+
+    rename = {"event_id": "evt_0010", "occurred_at": T1, "organization_id": ORG, "actor": {"principal_id": OWNER, "auth_method": "oauth"},
+              "action": "organization.update", "targets": {"organization_id": ORG}, "outcome": "succeeded", "correlation_id": "cor_0010"}
+    out["invalid/audit-unrelated-organization-event"] = (package("project", [basic], events=[EVENTS[0], rename]),
+        fail | {"errors": ["package_invalid"],
+                "note": "An organization event unrelated to the project's security, permissions or governance in a "
+                        "project package (MAK-0010 §3.10.1, I-6)."})
+
+    detailed = dict(EVENTS[1], detail="Left the company.")
+    out["invalid/audit-relevant-event-with-detail"] = (package("project", [basic], events=[EVENTS[0], detailed]),
+        fail | {"errors": ["package_invalid"],
+                "note": "A project-relevant organization event keeps its detail; it must be omitted (MAK-0010 §3.10.4)."})
+
+    out["invalid/origin-confirmed-by-other-principal"] = (package("project", [basic]),
+        fail | {"errors": ["origin_not_verified"], "origin_confirmed_by": AGENT,
+                "note": "The digest was confirmed by someone other than the exporting owner named in exported_by "
+                        "(MAK-0010 §3.9.6, Codex R4)."})
+
+    out["invalid/exporter-not-human-owner"] = (package("project", [basic], exported_by=AGENT),
+        fail | {"errors": ["package_invalid"],
+                "note": "exported_by names an agent; only a human owner exports (MAK-0010 §3.1.2, I-3)."})
+
     out["invalid/format-major-2"] = (package("project", [basic], format_version="2.0"),
         fail | {"errors": ["unsupported_format_version"], "note": "Unknown format MAJOR."})
 
@@ -399,6 +582,141 @@ def fixtures() -> dict[str, tuple[dict | bytes, dict]]:
     return out
 
 
+# --------------------------------------------------------------------------- digest vectors (Codex R7)
+
+# Expected canonical forms are written out by hand from RFC 8785 (§3.2.2, §3.2.3, Appendix B), not computed.
+CANONICAL_VECTORS = [
+    ("rfc8785-member-order",
+     {"\u20ac": "Euro Sign", "\r": "Carriage Return", "\ufb33": "Hebrew Letter Dalet With Dagesh", "1": "One",
+      "\U0001F600": "Emoji: Grinning Face", "\x80": "Control", "\xf6": "Latin Small Letter O With Diaeresis"},
+     '{"\\r":"Carriage Return","1":"One","\x80":"Control","\xf6":"Latin Small Letter O With Diaeresis",'
+     '"\u20ac":"Euro Sign","\U0001F600":"Emoji: Grinning Face","\ufb33":"Hebrew Letter Dalet With Dagesh"}'),
+    ("rfc8785-numbers", [333333333.33333329, 1e30, 4.50, 2e-3, 0.000000000000000000000000001],
+     "[333333333.3333333,1e+30,4.5,0.002,1e-27]"),
+    ("ecmascript-number-boundaries", [1e21, 100000000000000000000, 0.000001, 1e-7, -0.0],
+     "[1e+21,100000000000000000000,0.000001,1e-7,0]"),
+    ("string-escaping", {"s": "a\"b\\c\n\x1f\u2028\xe9"}, '{"s":"a\\"b\\\\c\\n\\u001f\u2028\xe9"}'),
+    ("non-ascii-member-names", {"x_acme_zeta": 1, "x_acme_gr\xf6\xdfe": 2, "x_acme_Zeta": 3, "\xe9": 4, "z": 5},
+     '{"x_acme_Zeta":3,"x_acme_gr\xf6\xdfe":2,"x_acme_zeta":1,"z":5,"\xe9":4}'),
+]
+
+
+def digest_vectors() -> dict:
+    base = rec(art("a"), art("a"), "1.0", "active", "Release plan", "Ship every two weeks.", OWNER, T1, subject="release-plan")
+    def v(**changes):
+        r = copy.deepcopy(base)
+        for k, val in changes.items():
+            if val is DELETE:
+                r.pop(k, None)
+            else:
+                r[k] = val
+        return r
+    nested_null = v(); nested_null["provenance"] = dict(nested_null["provenance"], credential_id=None)
+    nested_omitted = v(); nested_omitted["provenance"] = {k: x for k, x in nested_null["provenance"].items() if k != "credential_id"}
+    vendor_a = v(x_acme_zeta=1, **{"x_acme_gr\xf6\xdfe": 2})
+    vendor_b = {k: vendor_a[k] for k in reversed(list(vendor_a))}
+    res = basic_project()["resolutions"][0]
+    res_omitted = copy.deepcopy(res)
+    res_omitted["effects"] = [{k: x for k, x in e.items() if k != "successor_artifact_id"} for e in res["effects"]]
+    cases = {
+        "base": ([v()], []),
+        "tags-absent": ([v(tags=DELETE)], []),
+        "tags-null": ([v(tags=None)], []),
+        "rationale-empty": ([v(rationale="")], []),
+        "rationale-absent": ([v(rationale=DELETE)], []),
+        "scope-differs": ([v(organization_id=REHOME_ORG, project=REHOME_PRJ)], []),
+        "nested-null-kept": ([nested_null], []),
+        "nested-null-omitted": ([nested_omitted], []),
+        "legacy-subject-mixed-case": ([v(subject_key="Release-Plan")], []),
+        "vendor-non-ascii-order-a": ([vendor_a], []),
+        "vendor-non-ascii-order-b": ([vendor_b], []),
+        "resolution-nested-null": ([v()], [res]),
+        "resolution-nested-omitted": ([v()], [res_omitted]),
+    }
+    relations = [
+        ("base", "tags-absent", True, "tags [] and omitted are equal (MAK-0005)"),
+        ("base", "tags-null", True, "null and omitted are equal"),
+        ("base", "rationale-empty", True, "rationale '' and null are equal (MAK-0005)"),
+        ("base", "rationale-absent", True, "rationale null and omitted are equal"),
+        ("base", "scope-differs", True, "scope fields are excluded"),
+        ("nested-null-kept", "nested-null-omitted", False, "nested values are kept exactly as stored"),
+        ("base", "legacy-subject-mixed-case", False, "subject_key is not normalized"),
+        ("vendor-non-ascii-order-a", "vendor-non-ascii-order-b", True, "member order of the input does not matter"),
+        ("resolution-nested-null", "resolution-nested-omitted", False, "nested null in effects is kept"),
+    ]
+    return {
+        "note": "MAK-0010 §3.18.2 knowledge digest test vectors (criterion IM35). Generated by "
+                "scripts/export_fixtures.py; canonical expectations are written by hand from RFC 8785.",
+        "canonical": [{"name": n, "input": i, "expected": e} for n, i, e in CANONICAL_VECTORS],
+        "digests": [{"name": n, "records": recs, "resolutions": ress, "expected_digest": knowledge_digest(recs, ress)}
+                    for n, (recs, ress) in cases.items()],
+        "relations": [{"a": a, "b": b, "equal": eq, "why": why} for a, b, eq, why in relations],
+    }
+
+
+DELETE = object()
+
+
+def check_vectors() -> int:
+    data = json.loads((FIX / "digest-vectors.json").read_text())
+    failures = 0
+    for vec in data["canonical"]:
+        got = canonical(vec["input"]).decode()
+        ok = got == vec["expected"]
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  digest-vectors canonical/{vec['name']}" + ("" if ok else f": got {got!r}"))
+    digests = {}
+    for vec in data["digests"]:
+        got = digests[vec["name"]] = knowledge_digest(vec["records"], vec["resolutions"])
+        ok = got == vec["expected_digest"]
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  digest-vectors digest/{vec['name']}")
+    for rel in data["relations"]:
+        ok = (digests[rel["a"]] == digests[rel["b"]]) == rel["equal"]
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  digest-vectors relation {rel['a']} {'==' if rel['equal'] else '!='} {rel['b']} ({rel['why']})")
+    return failures
+
+
+def check_audit_selection() -> int:
+    """MAK-0010 §3.10 (I-6, Codex R3): unrelated activity never changes a package's audit entry or counts."""
+    directory = {p["principal_id"] for p in PRINCIPALS}
+    other_org = "org_ffffffff-ffff-4fff-8fff-ffffffffffff"
+    def ev(i, org, action, **targets):
+        return {"event_id": f"evt_9{i:03d}", "occurred_at": T1, "organization_id": org,
+                "actor": {"principal_id": OWNER if org == ORG else None, "auth_method": "oauth"},
+                "action": action, "targets": targets, "outcome": "succeeded", "correlation_id": f"cor_9{i:03d}"}
+    rename = ev(1, ORG, "organization.update", organization_id=ORG)
+    mixed = ev(2, ORG, "grant.create", principal_id=OWNER, project_id=PRJ2)
+    cross = ev(3, ORG, "principal.update", principal_id=OWNER, organization_id=other_org)
+    base = EVENTS + [rename, cross]
+    noise = [ev(10, None, "organization.create", organization_id=other_org),
+             ev(11, other_org, "principal.deactivate", principal_id="prn_99999999-9999-4999-8999-999999999999"),
+             ev(12, ORG, "grant.create", principal_id=AGENT, project_id=PRJ2),
+             ev(13, ORG, "principal.deactivate", principal_id="prn_88888888-8888-4888-8888-888888888888"),
+             ev(14, ORG, "organization.update", organization_id=ORG)]
+    checks = []
+    proj = select_audit(base, ORG, PRJ, directory)
+    checks.append(("project package unchanged by unrelated activity", proj == select_audit(base + noise, ORG, PRJ, directory)))
+    org_noise = noise[:2]
+    checks.append(("organization package unchanged by other tenants and the instance",
+                   select_audit(base, ORG, None, directory) == select_audit(base + org_noise, ORG, None, directory)))
+    checks.append(("project-relevant organization events included, detail omitted",
+                   {e["event_id"] for e in proj[0]} == {"evt_0001", "evt_0002", "evt_0003"} and all("detail" not in e for e in proj[0])))
+    checks.append(("unrelated organization event excluded and not counted", rename["event_id"] not in {e["event_id"] for e in proj[0]}))
+    checks.append(("eligible event naming another organization withheld and counted", proj[1]["cross_organization_target"] == 1))
+    checks.append(("eligible event naming another project: not eligible for this project, not counted",
+                   select_audit([mixed], ORG, PRJ, directory)[1] == {"cross_organization_target": 0, "other_scope_target": 0}))
+    both = ev(4, ORG, "grant.create", principal_id="prn_77777777-7777-4777-8777-777777777777", project_id=PRJ)
+    checks.append(("project event naming a principal outside the package withheld and counted",
+                   select_audit([both], ORG, PRJ, directory)[1]["other_scope_target"] == 1))
+    failures = 0
+    for name, ok in checks:
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  audit-selection: {name}")
+    return failures
+
+
 def build() -> None:
     FIX.mkdir(parents=True, exist_ok=True)
     for generated in ("valid", "invalid"):  # README.md is hand-written and kept
@@ -417,6 +735,7 @@ def build() -> None:
                 (target / path).write_bytes(data)
             (target.parent / (target.name + ".expected.json")).write_bytes(jdoc(expected))
         index[name] = expected["note"]
+    (FIX / "digest-vectors.json").write_bytes((json.dumps(digest_vectors(), ensure_ascii=True, indent=2) + "\n").encode())
     (FIX / "trust-anchors.json").write_bytes(jdoc({"note": "TEST key only: derived from a public seed in scripts/export_fixtures.py.",
         "keys": [{"kid": TEST_KID, "alg": "EdDSA", "crv": "Ed25519", "x": test_public_key()}]}))
     print(f"built {len(index)} fixtures in {FIX.relative_to(ROOT)}")
@@ -563,8 +882,30 @@ def release(version: str) -> tuple[int, int]:
     return int(major), int(minor)
 
 
+def copied(records: list[dict], resolutions: list[dict]):
+    """MAK-0010 §3.6.7: a copy assigns new resolution identifiers and remaps every version that names one."""
+    new_ids = {r["resolution_id"]: "res_" + str(uuid_v4_from(r["resolution_id"])) for r in resolutions}
+    recs = [dict(r, resolution_id=new_ids[r["resolution_id"]]) if r.get("resolution_id") else dict(r) for r in records]
+    ress = [dict(r, resolution_id=new_ids[r["resolution_id"]]) for r in resolutions]
+    return recs, ress, new_ids
+
+
+def uuid_v4_from(seed: str):
+    import uuid
+    b = bytearray(hashlib.sha256(seed.encode()).digest()[:16])
+    b[6] = (b[6] & 0x0F) | 0x40; b[8] = (b[8] & 0x3F) | 0x80
+    return uuid.UUID(bytes=bytes(b))
+
+
+def restored(records: list[dict], resolutions: list[dict], new_ids: dict):
+    back = {v: k for k, v in new_ids.items()}
+    return ([dict(r, resolution_id=back[r["resolution_id"]]) if r.get("resolution_id") else r for r in records],
+            [dict(r, resolution_id=back[r["resolution_id"]]) for r in resolutions])
+
+
 def verify(path: Path, accept_unauthenticated: bool, anchors, *, origin_digest: str | None = None,
-           policy: str = "verified_or_origin_verified") -> dict:
+           policy: str = "verified_or_origin_verified", import_purpose: str | None = None,
+           origin_confirmed_by: str | None = None) -> dict:
     report = {"errors": [], "warnings": [], "authenticity": None}
     try:
         files = read_container(path)
@@ -588,6 +929,8 @@ def verify(path: Path, accept_unauthenticated: bool, anchors, *, origin_digest: 
                 raise Reject("authenticity_not_accepted", f"package is {auth}")
             if origin_digest != hashlib.sha256(files["manifest.json"]).hexdigest():
                 raise Reject("origin_not_verified", "no matching independently obtained package digest")
+            if (origin_confirmed_by or manifest["exported_by"]["principal_id"]) != manifest["exported_by"]["principal_id"]:
+                raise Reject("origin_not_verified", "the digest was not confirmed by the exporting owner (exported_by)")
         if release(manifest["protocol"]["version"]) > VERIFIER_PROTOCOL:  # §3.13.6
             raise Reject("unsupported_protocol_release", f"exported by protocol {manifest['protocol']['version']}")
         listed = {f["path"]: f for f in manifest["files"]}
@@ -610,6 +953,11 @@ def verify(path: Path, accept_unauthenticated: bool, anchors, *, origin_digest: 
             if e := validate("principal.schema.json", p):
                 raise Reject("package_invalid", f"principal line {n}: {e[0]}")
         directory = {p["principal_id"] for _, p in principals}
+        exporter = next((p for _, p in principals if p["principal_id"] == manifest["exported_by"]["principal_id"]), None)
+        if exporter is None or exporter["principal_type"] != "human" or exporter["role"] != "owner":
+            raise Reject("package_invalid", "exported_by is not a human owner in the directory (§3.1.2)")
+        if (import_purpose or manifest["purpose"]) != manifest["purpose"]:  # §3.20.1
+            raise Reject("package_invalid", f"a {manifest['purpose']} package cannot be imported as a {import_purpose}")
         if e := validate("export-organization.schema.json", json.loads(files["organization.json"])):
             raise Reject("package_invalid", f"organization.json: {e[0]}")
         declared = {(f["project_path"], f["lineage_id"]): f["kind"] for f in manifest.get("integrity_findings", [])}
@@ -630,13 +978,21 @@ def verify(path: Path, accept_unauthenticated: bool, anchors, *, origin_digest: 
             if ev["actor"]["principal_id"] is not None and ev["actor"]["principal_id"] not in directory:
                 raise Reject("package_invalid", f"audit line {n}: actor not in directory")
             named = ev["targets"].get("project_id")
-            if manifest["scope"] == "project" and named not in scope_projects:
-                raise Reject("package_invalid", f"audit line {n}: event outside the exported project")
             if named is not None and named not in scope_projects:
                 raise Reject("package_invalid", f"audit line {n}: event names a project outside the package")
+            if ev["targets"].get("organization_id") not in (None, src_org):
+                raise Reject("package_invalid", f"audit line {n}: event names another organization")
+            if manifest["scope"] == "project" and named is None:  # §3.10.1 item 2 (I-6)
+                if not governance(ev["action"]):
+                    raise Reject("package_invalid", f"audit line {n}: organization event not relevant to the project")
+                if "detail" in ev:
+                    raise Reject("package_invalid", f"audit line {n}: project-relevant organization event carries detail")
+                if ev["targets"].get("principal_id") not in (None, *directory):
+                    raise Reject("package_invalid", f"audit line {n}: names a principal outside the package")
             if ev["action"].split(".")[0] in ("credential", "oauth_client", "oauth_authorization") and "detail" in ev:
                 raise Reject("package_invalid", f"audit line {n}: authentication event carries detail")
         report["rehome_digest_equal"] = True
+        report["copy_digest_equal"] = True
         report.update(open_conflicts=[], current_heads=0, integrity_errors=0)
         for entry in manifest["projects"]:
             d = f"projects/{entry['path']}"
@@ -676,6 +1032,15 @@ def verify(path: Path, accept_unauthenticated: bool, anchors, *, origin_digest: 
             if knowledge_digest(rehomed(records, REHOME_ORG, REHOME_PRJ, resolutions=False),
                                 rehomed(resolutions, REHOME_ORG, REHOME_PRJ, resolutions=True)) != entry["knowledge_sha256"]:
                 report["rehome_digest_equal"] = False
+            # copy (§3.6.7, §3.18.2): new resolution ids, references remapped, digest equal after restoration
+            c_recs, c_ress, new_ids = copied(records, resolutions)
+            c_ids = {r["resolution_id"] for r in c_ress}
+            if any(r.get("resolution_id") and r["resolution_id"] not in c_ids for r in c_recs) or c_ids & set(new_ids):
+                report["copy_digest_equal"] = False
+            elif resolutions and knowledge_digest(c_recs, c_ress) == entry["knowledge_sha256"]:
+                report["copy_digest_equal"] = False  # remapping must be visible before restoration
+            elif knowledge_digest(*restored(c_recs, c_ress, new_ids)) != entry["knowledge_sha256"]:
+                report["copy_digest_equal"] = False
             res_ids = {r["resolution_id"] for r in resolutions}
             for r in records:
                 if r.get("resolution_id") and r["resolution_id"] not in res_ids:
@@ -732,10 +1097,13 @@ def check() -> int:
             manifest_bytes = (target / "manifest.json").read_bytes() if target.is_dir() else zipfile.ZipFile(target).read("manifest.json")
             origin = hashlib.sha256(manifest_bytes).hexdigest()
         got = verify(target, exp["accept_unauthenticated"], anchors, origin_digest=origin,
-                     policy=exp.get("policy", "verified_or_origin_verified"))
+                     policy=exp.get("policy", "verified_or_origin_verified"), import_purpose=exp.get("import_purpose"),
+                     origin_confirmed_by=exp.get("origin_confirmed_by"))
         problems = []
         if got["outcome"] == "succeeded" and not got.get("rehome_digest_equal"):
             problems.append("knowledge digest changed under re-homing (MAK-0010 §3.18.2)")
+        if got["outcome"] == "succeeded" and not got.get("copy_digest_equal"):
+            problems.append("copy remapping inconsistent, or digest not restored (MAK-0010 §3.6.7, §3.18.2)")
         for k in ("outcome", "errors", "authenticity", "open_conflicts", "current_heads", "integrity_errors"):
             if k in exp and exp[k] is not None and (k in got or exp["outcome"] == "succeeded") and got.get(k) != exp[k]:
                 if not (k == "authenticity" and got.get(k) is None):
@@ -748,6 +1116,7 @@ def check() -> int:
             print(f"FAIL  {rel}: " + "; ".join(problems) + (f" ({got.get('message')})" if got.get("message") else ""))
         else:
             print(f"PASS  {rel}: {got['outcome']}{' ' + str(got['errors']) if got['errors'] else ''}")
+    failures += check_vectors() + check_audit_selection()
     return 1 if failures else 0
 
 

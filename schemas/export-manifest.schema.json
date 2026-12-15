@@ -12,6 +12,8 @@
     "protocol",
     "package_id",
     "scope",
+    "purpose",
+    "exported_by",
     "exported_at",
     "snapshot",
     "source",
@@ -44,6 +46,31 @@
         "project"
       ]
     },
+    "purpose": {
+      "enum": [
+        "transfer",
+        "copy"
+      ],
+      "description": "transfer: exclusive ownership moves to the target; copy: an independent copy (MAK-0010 §3.20.1)."
+    },
+    "exported_by": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal_id"
+      ],
+      "description": "The exporting human owner (MAK-0010 §3.1.2), named by origin verification (§3.9.6).",
+      "properties": {
+        "principal_id": {
+          "$ref": "common.schema.json#/$defs/principalId"
+        }
+      }
+    },
+    "export_exception": {
+      "type": "string",
+      "pattern": "^xex_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "The export exception under which a suspended organization was exported (MAK-0010 §3.22)."
+    },
     "exported_at": {
       "$ref": "common.schema.json#/$defs/timestamp"
     },
@@ -57,7 +84,7 @@
       "properties": {
         "as_of": {
           "$ref": "common.schema.json#/$defs/timestamp",
-          "description": "The point in time the package is equivalent to (§3.4.6)."
+          "description": "The capture point: the point in time the package is equivalent to, and the audit boundary (§3.4.6, §3.14.2)."
         },
         "freeze": {
           "type": "object",
@@ -65,7 +92,8 @@
           "required": [
             "scope",
             "set_at",
-            "captured_at"
+            "captured_at",
+            "generation"
           ],
           "description": "The migration-scope freeze that protected the snapshot (MAK-0010 §3.14).",
           "properties": {
@@ -80,6 +108,11 @@
             },
             "captured_at": {
               "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            "generation": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Freeze generation that fenced this export (MAK-0010 §3.14.5)."
             }
           }
         }
@@ -222,7 +255,7 @@
         "withheld",
         "redacted"
       ],
-      "description": "Audit history summary (MAK-0010 §3.10): events included, events withheld by reason (counts only), and events whose detail was reduced.",
+      "description": "Audit history summary (MAK-0010 §3.10): events included, eligible events withheld by reason (counts only; ineligible events are neither included nor counted), and events whose detail was omitted.",
       "properties": {
         "included": {
           "type": "integer",
@@ -232,17 +265,19 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "instance_or_cross_organization",
-            "other_project"
+            "cross_organization_target",
+            "other_scope_target"
           ],
           "properties": {
-            "instance_or_cross_organization": {
+            "cross_organization_target": {
               "type": "integer",
-              "minimum": 0
+              "minimum": 0,
+              "description": "Eligible events naming another organization (§3.10.3)."
             },
-            "other_project": {
+            "other_scope_target": {
               "type": "integer",
-              "minimum": 0
+              "minimum": 0,
+              "description": "Project packages: eligible events naming another project, or a principal or client the package does not contain (§3.10.3)."
             }
           }
         },

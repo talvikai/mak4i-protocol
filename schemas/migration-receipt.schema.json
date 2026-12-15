@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/migration-receipt.schema.json",
+  "title": "Migration receipt",
+  "description": "Binds one step of a cross-instance transfer to the other side (MAK-0010 §3.20.9). Contains no record content and no secret. Authenticated by a detached JWS (typ mak4i-migration-receipt+jws) or by an independently verified SHA-256 of its exact bytes.",
+  "x-mak4i-schema-version": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "kind",
+    "transfer_id",
+    "package_digest",
+    "source",
+    "projects",
+    "issued_at",
+    "event_id"
+  ],
+  "properties": {
+    "format": {
+      "const": "mak4i-migration-receipt"
+    },
+    "kind": {
+      "enum": [
+        "target_ready",
+        "source_retired",
+        "target_cancelled",
+        "target_retired"
+      ],
+      "description": "target_ready and target_cancelled and target_retired are issued by the target; source_retired by the source."
+    },
+    "transfer_id": {
+      "type": "string",
+      "pattern": "^pkg_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "The transfer package's package_id."
+    },
+    "package_digest": {
+      "$ref": "common.schema.json#/$defs/sha256",
+      "description": "SHA-256 of the transfer package's manifest.json (§3.9.2)."
+    },
+    "export_id": {
+      "type": "string",
+      "pattern": "^exp_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "import_id": {
+      "$ref": "common.schema.json#/$defs/nonEmptyString"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization_id"
+      ],
+      "properties": {
+        "organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/projectId"
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization_id"
+      ],
+      "properties": {
+        "organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/projectId"
+        }
+      }
+    },
+    "projects": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Per project: the knowledge digest of the source at the capture point (source_retired) or of the target (target_ready, target_retired).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_project_id",
+          "knowledge_sha256"
+        ],
+        "properties": {
+          "source_project_id": {
+            "$ref": "common.schema.json#/$defs/projectId"
+          },
+          "target_project_id": {
+            "$ref": "common.schema.json#/$defs/projectId"
+          },
+          "knowledge_sha256": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "validation": {
+      "enum": [
+        "passed"
+      ],
+      "description": "target_ready only: post-import validation passed (§3.18.4)."
+    },
+    "security_changes": {
+      "type": "array",
+      "description": "target_retired only: security changes made at the target after activation, by source principal identifier (§3.20.7).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_principal_id",
+          "change"
+        ],
+        "properties": {
+          "source_principal_id": {
+            "$ref": "common.schema.json#/$defs/principalId"
+          },
+          "change": {
+            "enum": [
+              "deactivate",
+              "role_demote",
+              "grant_revoke"
+            ]
+          },
+          "source_project_id": {
+            "$ref": "common.schema.json#/$defs/projectId"
+          }
+        }
+      }
+    },
+    "issued_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "issuer": {
+      "type": "string",
+      "description": "Informational name of the issuing implementation or instance; never used for authorization."
+    },
+    "event_id": {
+      "$ref": "common.schema.json#/$defs/nonEmptyString",
+      "description": "The administrative event that issued the receipt (transfer.receipt_issue)."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "target_ready",
+              "target_cancelled",
+              "target_retired"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "import_id",
+          "target"
+        ]
+      },
+      "description": "A target receipt names its import and target."
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "source_retired"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "export_id"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "validation"
+              ]
+            },
+            {
+              "required": [
+                "security_changes"
+              ]
+            }
+          ]
+        }
+      },
+      "description": "A source receipt names its export."
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "target_ready"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "validation"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "validation"
+          ]
+        }
+      },
+      "description": "Only target_ready reports validation."
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "target_retired"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "security_changes"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "security_changes"
+          ]
+        }
+      },
+      "description": "Only target_retired lists security changes (possibly none)."
+    }
+  ]
+}

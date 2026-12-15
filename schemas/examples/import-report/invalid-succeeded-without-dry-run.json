@@ -4,6 +4,7 @@
   "outcome": "succeeded",
   "package_digest": "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
   "package_id": "pkg_11111111-0000-4000-8000-000000000000",
+  "purpose": "copy",
   "identity_mode": "rehome",
   "authenticity": {
     "result": "verified",
@@ -87,5 +88,6 @@
       "message": "2 grants proposed; none applied. An owner must apply them."
     }
   ],
-  "created_at": "2026-12-10T13:00:00Z"
+  "created_at": "2026-12-10T13:00:00Z",
+  "state": "completed"
 }
