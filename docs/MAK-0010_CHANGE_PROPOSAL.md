@@ -16,7 +16,7 @@ approval dependency for this protocol.
 
 Normative text: [MAK-0010](../standards/MAK-0010.md) revision 0.3.
 Acceptance criteria: [CONFORMANCE.md](../CONFORMANCE.md#mak-0010-portable-export-and-import-migration-profile),
-profile `server-migration` (EX1–EX22, IM1–IM40). Architecture summary:
+profile `server-migration` (EX1–EX22, IM1–IM41). Architecture summary:
 [MAK-0010_ARCHITECTURE_REVIEW.md](MAK-0010_ARCHITECTURE_REVIEW.md).
 
 Earlier documents on this branch, in order:
@@ -185,6 +185,11 @@ Sources: `mak-0010-independent-review-fe6758d` (follow-ups 1–4) and
 | Round 5, H2 (§3.20.7): digest equality cannot prove reconciliation; `grant_revoke` without `source_project_id`; client-policy narrowing not expressible | High | Equal digests declared insufficient. Six change kinds with required scope fields; `unmapped_security_changes` must be 0; changes outside the transfer or without mapping refuse with `reconciliation_required`; listed changes applied atomically | §3.20.7; schema `$defs/securityChange` | EX20, IM39; `receipts:` same digest + altered access (applied / unmapped / outside project / unmapped principal); example `invalid-grant-revoke-without-project.json`, `invalid-client-policy-narrow-without-client.json` |
 | Round 5, M (§3.6.7): collision text contradicts "copy cannot collide" | Medium | Split by purpose: copy checks only generated identifiers; originals kept as `resolution_id_map` evidence; same-instance copy valid | §3.6.7 | IM40; `receipts:` copy scenarios |
 | Round 5, advisory (§3.11.7, §3.4.8): same cursor does not establish same permissions or session | — | Stated: a cursor is a position, never permission evidence; reauthorize and cold-refresh after a change of installation or access context | §3.11.7 | IM24 (unchanged) |
+| Round 6, H1 (§3.20.7, schema, IM39, scenario c6): `client_policy_narrow` accepted with project, `client_id` and permissions only; two principals sharing one OAuth client have separate ceilings, so reinstatement cannot tell whose access to narrow (Codex NO-GO at 3ce58ce) | High | `client_policy_narrow` requires the full MAK-0006 §5.7.2 key: source principal, source project, typed `client` (`kind` `oauth_client` only) and remaining permissions. Unmapped or ambiguous clients and `credential` policies (no source counterpart) count as unmapped. Restrictions applied as intersections with the current grant or ceiling (never broaden); one principal's change never alters another's policy; no credential crosses; a refusal leaves the source retired and unchanged | §3.20.7; schema `$defs/securityChange` | EX20, IM39; `receipts:` two principals sharing one client, intersection never broadens, unmapped client refused with no change, missing principal, credential client; examples `invalid-client-policy-narrow-without-principal.json`, `…-without-client-kind.json`, `…-credential-client.json`, `…-untyped-client-id.json` |
+| Round 6, M1 (IM22 vs §3.6.7/IM40; §3.15.2): IM22 still rejected any existing package resolution ID except a same-instance transfer; generated-collision disclosure not masked | Medium | IM22 limited to transfers; copies check generated identifiers only. A generated collision follows §3.15.2: owner sees `identity_unavailable` (detail only inside the owner's own organization), operator sees `identity_collision` with identifier and organization | §3.6.7; CONFORMANCE IM22, IM40 | `receipts:` same-instance copy valid; forced generated collision as owner, as operator, inside the owner's own organization |
+| Round 6, M2 (`export_fixtures.py` `TargetModel.activate`): single-field changes to `transfer_id`, `export_id` or `projects[0].knowledge_sha256` still activated | Medium | The model compares every binding field (expected issuer instance from the receiver's record, transfer, export, package digest, `import_id`, ready receipt, source and target scopes) and the exact project tuples (no missing or duplicate entries); refusal leaves state unchanged and the genuine receipt still activates. §3.20.9 states the complete comparison | §3.20.9; `scripts/export_fixtures.py` | IM28; nine single-field activation negatives plus a duplicate-entry retirement negative; mutation check: removing each comparison makes its scenarios fail |
+| Round 6, M3 (§3.21.3): every operation must emit a schema report, but rollback, access application, mapping, exception administration, status and audit queries had no operation value | Medium | §3.21.3 names, per command, the schema and `operation`/`command` value. New schema `migration-admin-output` for queries (`export_freezes`, `audit_read`, `import_status`) and administrative operations (`exception_grant`, `exception_revoke`, `import_map`, `import_apply_access`, `import_rollback`), distinguished by `category`. Failures: same output with `outcome: failed` and an error finding, or `error.schema.json` before authentication; non-zero exit | §3.21.3; `migration-admin-output.schema.json` | IM41; `cli:` coverage check (every row names an existing value; every value produced); 8 valid and 7 invalid examples |
+| Round 5 narrowings (cancellation before readiness issues no receipt; reports reference receipts by SHA-256) | — | Accepted by Codex (`mak-0010-pr20-round5-response-3ce58ce`) | §3.20.6, §3.12.2 | — |
 | Keep optional profile, preserve legacy IDs, test fresh assignment separately, no dependency on Reference migration | — | Unchanged and confirmed: profile optional; legacy fixture `valid/project-legacy-v0.3`; MAK-0010 adds no tool | §1, §3.13.4 | IM13 |
 
 ## 5. Items assigned to Claude and Codex (R-1–R-8 of round 3)
@@ -216,15 +221,19 @@ Sources: `mak-0010-independent-review-fe6758d` (follow-ups 1–4) and
 
 ## 7. Evidence on this branch
 
-- `python scripts/validate_protocol.py`: all seven checks pass (30
-  schemas, 271 examples, 13 artifacts, 43 Markdown files, 10 standards,
+- `python scripts/validate_protocol.py`: all seven checks pass (31
+  schemas, 290 examples, 13 artifacts, 43 Markdown files, 10 standards,
   status, 15 consistency checks).
-- `python scripts/export_fixtures.py check`: 79 of 79 pass, namely
+- `python scripts/export_fixtures.py check`: 116 of 116 pass, namely
   32 fixtures (8 valid, 24 invalid), 5 RFC 8785 canonical vectors,
-  13 digest vectors, 9 digest relations, 7 audit selection checks and
-  13 receipt/collision scenarios (round 5). Each new invalid example
-  fails on its intended field; mutating the binding, unmapped-count,
-  replay or activation checks makes the corresponding scenario fail.
+  13 digest vectors, 9 digest relations, 7 audit selection checks,
+  30 receipt/collision scenarios (rounds 5 and 6) and 20 CLI output
+  coverage checks (round 6). Each new invalid example fails on its
+  intended field. Mutation checks: removing the binding-field
+  comparison, the project-tuple comparison, the duplicate-entry check,
+  the client-mapping check, the intersection, or the application of
+  restrictions each makes its scenarios fail (round 6); likewise the
+  binding, unmapped-count, replay and activation checks (round 5).
   Every valid package keeps its knowledge digest when re-homed, and when
   copied and restored. `build` is deterministic (two builds are
   byte-identical).
@@ -247,8 +256,10 @@ to support it.
 | Work | Who | Days |
 |---|---|---|
 | Final independent verification of the r0.3 deltas | Codex | done: changes requested (c55291e) |
-| Round-5 corrections | Claude | done (this commit) |
-| Re-verification of the round-5 corrections | Codex | 0.5 |
+| Round-5 corrections | Claude | done (3ce58ce) |
+| Re-verification of the round-5 corrections | Codex | done: NO-GO, H1 and M1–M3 (3ce58ce) |
+| Round-6 corrections | Claude | done (this commit) |
+| Re-verification of the round-6 corrections | Codex | 0.5 |
 | Owner approval, then merge and v0.4 tag only on explicit approval | Owner | — |
 
 **Reference implementation: deferred indefinitely.** No plan, scope or
@@ -276,7 +287,7 @@ the diff of this round rather than from this record:
 ## 10. Remaining blockers and gates
 
 **Blocking protocol approval:**
-1. Codex's re-verification of the round-5 corrections (requested in Talvik MAK4I).
+1. Codex's re-verification of the round-6 corrections (H1, M1–M3; to be requested in Talvik MAK4I).
 2. The owner's acceptance of MAK-0010 r0.3.
 
 **Not blocking:**

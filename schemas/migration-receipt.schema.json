@@ -311,11 +311,26 @@
               "resolve"
             ]
           },
-          "description": "grant_narrow, client_policy_narrow: the permissions that remain (possibly none)."
+          "description": "grant_narrow, client_policy_narrow: the permissions that remain (possibly none). Applied at the source as the intersection with its current grant or policy, never as a replacement that could add a permission."
         },
-        "client_id": {
-          "$ref": "common.schema.json#/$defs/nonEmptyString",
-          "description": "client_policy_narrow: the client the policy applies to."
+        "client": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id"
+          ],
+          "properties": {
+            "kind": {
+              "const": "oauth_client",
+              "description": "Only an OAuth client identity can be mapped to the source. A policy on a credential names a target credential, which has no source counterpart (credentials are never exported, §3.8.1): such a change is counted in unmapped_security_changes."
+            },
+            "id": {
+              "$ref": "common.schema.json#/$defs/nonEmptyString",
+              "description": "The source OAuth client_id (pre-registered client mapped through the import record, or metadata-document URL)."
+            }
+          },
+          "description": "client_policy_narrow: the typed source client identity of the policy (MAK-0006 §5.7.1, common.schema.json clientIdentity restricted to kind oauth_client)."
         }
       },
       "allOf": [
@@ -343,7 +358,7 @@
                 },
                 {
                   "required": [
-                    "client_id"
+                    "client"
                   ]
                 },
                 {
@@ -393,7 +408,7 @@
               "anyOf": [
                 {
                   "required": [
-                    "client_id"
+                    "client"
                   ]
                 },
                 {
@@ -421,7 +436,7 @@
             ],
             "not": {
               "required": [
-                "client_id"
+                "client"
               ]
             }
           }
@@ -436,10 +451,18 @@
           },
           "then": {
             "required": [
+              "source_principal_id",
               "source_project_id",
-              "client_id",
+              "client",
               "permissions"
             ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "client"
+              ]
+            }
           }
         },
         {
@@ -463,7 +486,7 @@
                 },
                 {
                   "required": [
-                    "client_id"
+                    "client"
                   ]
                 },
                 {
@@ -476,7 +499,7 @@
           }
         }
       ],
-      "description": "One security change made at the target after activation, with an unambiguous source scope (MAK-0010 §3.20.7)."
+      "description": "One security change made at the target after activation, with an unambiguous source scope (MAK-0010 §3.20.7). A client policy is keyed by principal, project and typed client (MAK-0006 §5.7.2), so client_policy_narrow names all three."
     }
   }
 }

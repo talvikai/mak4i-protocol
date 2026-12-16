@@ -35,8 +35,12 @@
     },
     {
       "change": "client_policy_narrow",
+      "source_principal_id": "prn_33333333-3333-4333-8333-333333333333",
       "source_project_id": "prj_5a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e",
-      "client_id": "https://client.example/metadata.json",
+      "client": {
+        "kind": "oauth_client",
+        "id": "https://client.example/metadata.json"
+      },
       "permissions": [
         "read"
       ]

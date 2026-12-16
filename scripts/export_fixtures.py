@@ -1090,9 +1090,15 @@ def verify(path: Path, accept_unauthenticated: bool, anchors, *, origin_digest: 
 #
 # A minimal in-memory model of the binding rules, used to check the scenarios the
 # review asked for. "Authentication" is modelled by the instance that delivered
-# the receipt through a trusted channel (`signer`); a real implementation uses
-# the JWS trust anchor or independent digest confirmation configured for that
-# instance_id. Receipts are compared by their exact bytes.
+# the receipt through a trusted channel (`signer`), compared with the instance the
+# receiver EXPECTS (its own record), never only with what the receipt claims; a
+# real implementation uses the JWS trust anchor or independent digest
+# confirmation configured for that instance_id. Receipts are compared by their
+# exact bytes. Every binding field is compared with the receiver's own record;
+# any difference is receipt_invalid and changes no state.
+
+ALL_PERMISSIONS = frozenset({"read", "write", "resolve"})
+
 
 class ReceiptError(Exception):
     pass
@@ -1106,6 +1112,14 @@ def _ref(b: bytes) -> dict:
     return {"receipt_id": json.loads(b)["receipt_id"], "sha256": hashlib.sha256(b).hexdigest()}
 
 
+def _project_tuples(projects: list[dict]) -> list[tuple]:
+    """Exact project tuples of a receipt; missing target ids are None. Duplicate source projects are invalid."""
+    ids = [p["source_project_id"] for p in projects]
+    if len(ids) != len(set(ids)):
+        raise ReceiptError("receipt_invalid: duplicate project entry")
+    return sorted((p["source_project_id"], p.get("target_project_id"), p["knowledge_sha256"]) for p in projects)
+
+
 class _Side:
     def __init__(self, instance: str):
         self.instance = instance
@@ -1117,9 +1131,9 @@ class _Side:
         self.counter += 1
         return f"rcp_{self.instance[4:12]}-0000-4000-8000-{self.counter:012d}"
 
-    def accept(self, b: bytes, signer: str, issuer_instance: str):
+    def accept(self, b: bytes, signer: str, expected_issuer: str):
         r = json.loads(b)
-        if signer != issuer_instance:
+        if signer != expected_issuer:
             raise ReceiptError("receipt_invalid: not authenticated for the issuing instance")
         errs = validate("migration-receipt.schema.json", r)
         if errs:
@@ -1133,24 +1147,31 @@ class _Side:
 
 
 class SourceModel(_Side):
-    def __init__(self, instance, *, transfer, package_digest, export_id, org, projects, principals):
+    def __init__(self, instance, *, transfer, package_digest, export_id, source, projects, principals,
+                 grants=None, policies=None, clients=(), modes=None):
         super().__init__(instance)
-        self.t, self.pd, self.exp, self.org = transfer, package_digest, export_id, org
+        self.t, self.pd, self.exp, self.source = transfer, package_digest, export_id, source
         self.projects = projects  # source project -> knowledge digest at capture
         self.principals = set(principals)
+        self.clients = set(clients)  # source OAuth client ids the import record maps unambiguously
+        # Source access state at the capture point, restored by reinstatement.
+        self.access = {"grants": {k: set(v) for k, v in (grants or {}).items()},          # (principal, project) -> perms
+                       "policies": {k: set(v) for k, v in (policies or {}).items()},      # (principal, project, kind, id) -> perms
+                       "modes": dict(modes or {p: "off" for p in projects}),
+                       "active": set(principals), "demoted": set()}
         self.state = "held"
-        self.ready = None  # (ready ref, import_id, target instance, target scope)
+        self.ready = None  # recorded binding: ready ref, import_id, target instance, target scope, project tuples
         self.retired_ref = None
-        self.restrictions: list[dict] = []
 
     def _common(self, r):
         if (r["transfer_id"], r["package_digest"], r["export_id"]) != (self.t, self.pd, self.exp):
             raise ReceiptError("receipt_invalid: transfer, package or export")
-        if r["source"]["instance_id"] != self.instance or r["source"]["organization_id"] != self.org:
+        if r["source"] != self.source:
             raise ReceiptError("receipt_invalid: source instance or scope")
 
     def retire(self, b: bytes, signer: str) -> bytes:
         r = json.loads(b)
+        # Any destination may present a ready receipt; it must be authenticated for the instance it names.
         r, replay = self.accept(b, signer, r["target"]["instance_id"])
         if replay is not None:
             return replay
@@ -1159,22 +1180,45 @@ class SourceModel(_Side):
         self._common(r)
         if self.state != "held":
             raise ReceiptError(f"operation_pending: source is {self.state}")
-        if r.get("validation") != "passed" or {p["source_project_id"]: p["knowledge_sha256"] for p in r["projects"]} != self.projects:
-            raise ReceiptError("receipt_invalid: validation or knowledge digests")
+        tuples = _project_tuples(r["projects"])
+        if r.get("validation") != "passed" or [(s, d) for s, _, d in tuples] != sorted(self.projects.items()):
+            raise ReceiptError("receipt_invalid: validation, project set or knowledge digests")
         # One atomic step: retirement, the accepted ready receipt, the issued receipt and its single-use record.
         out = {"format": "mak4i-migration-receipt", "receipt_id": self.rid(), "kind": "source_retired",
                "transfer_id": self.t, "package_digest": self.pd, "export_id": self.exp, "import_id": r["import_id"],
                "source": r["source"], "target": r["target"], "projects": r["projects"], "ready_receipt": _ref(b),
                "issued_at": "2026-12-11T09:00:00Z", "event_id": f"evt_s_{self.counter}"}
         ob = _rbytes(out)
-        self.state, self.ready, self.retired_ref = "retired", (_ref(b), r["import_id"], r["target"]["instance_id"]), _ref(ob)
+        self.state, self.retired_ref = "retired", _ref(ob)
+        self.ready = {"ref": _ref(b), "import_id": r["import_id"], "target": r["target"], "tuples": tuples}
         self.seen[r["receipt_id"]] = (hashlib.sha256(b).hexdigest(), ob)
         self.effects += 1
         return ob
 
+    def _apply(self, access: dict, c: dict) -> None:
+        kind, p, j = c["change"], c.get("source_principal_id"), c.get("source_project_id")
+        if kind == "deactivate":
+            access["active"].discard(p)
+        elif kind == "role_demote":
+            access["demoted"].add(p)
+        elif kind == "grant_revoke":
+            access["grants"].pop((p, j), None)
+        elif kind == "grant_narrow":  # intersection: never adds a permission
+            if (p, j) in access["grants"]:
+                access["grants"][(p, j)] &= set(c["permissions"])
+        elif kind == "client_policy_narrow":  # MAK-0006 §5.7.4 ceiling, then intersection
+            key = (p, j, c["client"]["kind"], c["client"]["id"])
+            current = access["policies"].get(key)
+            if current is None:
+                current = set(ALL_PERMISSIONS) if access["modes"].get(j) == "off" else set()
+            access["policies"][key] = current & set(c["permissions"])
+        elif kind == "restriction_mode_on":
+            access["modes"][j] = "on"
+
     def reinstate(self, b: bytes, signer: str) -> str:
-        r = json.loads(b)
-        r, replay = self.accept(b, signer, r["target"]["instance_id"])
+        if self.ready is None:
+            raise ReceiptError(f"operation_pending: source is {self.state}")
+        r, replay = self.accept(b, signer, self.ready["target"]["instance_id"])
         if replay is not None:
             return replay.decode()
         if r["kind"] not in ("target_cancelled", "target_retired"):
@@ -1182,14 +1226,21 @@ class SourceModel(_Side):
         self._common(r)
         if self.state != "retired":
             raise ReceiptError(f"operation_pending: source is {self.state}")
-        ready_ref, import_id, target_instance = self.ready
-        if (r["ready_receipt"] != ready_ref or r["import_id"] != import_id
-                or r["target"]["instance_id"] != target_instance):
+        rec = self.ready
+        if (r["ready_receipt"] != rec["ref"] or r["import_id"] != rec["import_id"]
+                or r["target"] != rec["target"]):
             raise ReceiptError("receipt_invalid: not the import attempt this source retired against")
-        if r["kind"] == "target_retired":
+        tuples = _project_tuples(r["projects"])
+        if [(s, t) for s, t, _ in tuples] != [(s, t) for s, t, _ in rec["tuples"]]:
+            raise ReceiptError("receipt_invalid: project mapping differs from the accepted readiness")
+        access = copy.deepcopy(self.access)
+        if r["kind"] == "target_cancelled":
+            if tuples != rec["tuples"]:
+                raise ReceiptError("receipt_invalid: digests differ from the accepted readiness")
+        else:
             if r["source_retired_receipt"] != self.retired_ref:
                 raise ReceiptError("receipt_invalid: not activated by this source's retirement")
-            if {p["source_project_id"]: p["knowledge_sha256"] for p in r["projects"]} != self.projects:
+            if [(s, d) for s, _, d in tuples] != sorted(self.projects.items()):
                 raise ReceiptError("reconciliation_required: knowledge written at the target")
             if r["unmapped_security_changes"] != 0:
                 raise ReceiptError("reconciliation_required: unmapped security changes")
@@ -1198,8 +1249,12 @@ class SourceModel(_Side):
                     raise ReceiptError("reconciliation_required: security change outside the transferred scope")
                 if "source_principal_id" in c and c["source_principal_id"] not in self.principals:
                     raise ReceiptError("reconciliation_required: security change for an unmapped principal")
-            self.restrictions = list(r["security_changes"])  # applied in the same atomic step
-        self.state = "held_released"
+                if "client" in c and c["client"]["id"] not in self.clients:
+                    raise ReceiptError("reconciliation_required: unmapped or ambiguous client")
+            for c in r["security_changes"]:
+                self._apply(access, c)
+        # One atomic step: reinstatement, the applied restrictions and the single-use record.
+        self.access, self.state = access, "held_released"
         self.seen[r["receipt_id"]] = (hashlib.sha256(b).hexdigest(), b"reinstated")
         self.effects += 1
         return "reinstated"
@@ -1222,20 +1277,23 @@ class TargetModel(_Side):
                             for s, d in self.projects.items()],
                "validation": "passed", "issued_at": "2026-12-11T08:55:00Z", "event_id": f"evt_t_{self.counter}"}
         ob = _rbytes(out)
-        self.attempts[import_id] = {"state": "awaiting_cutover", "ready": _ref(ob), "ready_obj": out}
+        self.attempts[import_id] = {"state": "awaiting_cutover", "ready": _ref(ob), "ready_obj": out,
+                                    "tuples": _project_tuples(out["projects"])}
         return ob
 
     def activate(self, import_id: str, b: bytes, signer: str) -> str:
-        r = json.loads(b)
-        r, replay = self.accept(b, signer, r["source"]["instance_id"])
+        r, replay = self.accept(b, signer, self.source["instance_id"])
         if replay is not None:
             return replay.decode()
         a = self.attempts.get(import_id)
         if a is None or r["kind"] != "source_retired":
             raise ReceiptError("receipt_invalid: kind or attempt")
-        if (r["import_id"] != import_id or r["ready_receipt"] != a["ready"]
-                or r["target"]["instance_id"] != self.instance or r["package_digest"] != self.pd):
+        staged = a["ready_obj"]
+        expected = {k: staged[k] for k in ("transfer_id", "package_digest", "export_id", "import_id", "source", "target")}
+        if {k: r[k] for k in expected} != expected or r["ready_receipt"] != a["ready"]:
             raise ReceiptError("receipt_invalid: retirement answers another import attempt or destination")
+        if _project_tuples(r["projects"]) != a["tuples"]:
+            raise ReceiptError("receipt_invalid: project tuples differ from the staged attempt")
         if a["state"] != "awaiting_cutover":  # serialized with cancellation; terminal states are durable
             raise ReceiptError(f"operation_pending: attempt is {a['state']}")
         a["state"], a["retired_ref"] = "completed", _ref(b)
@@ -1272,21 +1330,31 @@ def check_receipts() -> int:
     TA = "ins_aaaaaaaa-0000-4000-8000-00000000000a"
     TB = "ins_bbbbbbbb-0000-4000-8000-00000000000b"
     SP = "prj_5a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e"
+    SP2 = "prj_6a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e"
     SO = "org_0b6f0d3e-2c1a-4f6e-9d42-7a1b2c3d4e5f"
     ALICE, BOB = "prn_22222222-2222-4222-8222-222222222222", "prn_33333333-3333-4333-8333-333333333333"
+    CLIENT = "https://client.example/metadata.json"
+    OTHER_CLIENT = "https://unmapped.example/metadata.json"
     common = dict(transfer="pkg_44444444-0000-4000-8000-000000000000",
                   package_digest="7d1a54127b222502f5b79b5fb0803061152a44f92b37e23c6527baf665d4da9a",
                   export_id="exp_8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e")
     digests = {SP: "4e91078a8a655b6ecc1dac55c255dacc9fb82c6b5a23edbe5dc04585b99d1fbd"}
+    digests2 = dict(digests, **{SP2: "5e91078a8a655b6ecc1dac55c255dacc9fb82c6b5a23edbe5dc04585b99d1fbd"})
     src_scope = {"instance_id": SRC_I, "organization_id": SO, "project_id": SP}
+    org_scope = {"instance_id": SRC_I, "organization_id": SO}
     TORG = "org_7c6b5a49-3827-4615-a4b3-c2d1e0f9a8b7"
     TP1, TP2 = "prj_1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", "prj_2f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"
+    POLICIES = {(ALICE, SP, "oauth_client", CLIENT): {"read", "write"},
+                (BOB, SP, "oauth_client", CLIENT): {"read", "write"}}
+    GRANTS = {(ALICE, SP): {"read", "write"}, (BOB, SP): {"read", "write", "resolve"}}
 
-    def src():
-        return SourceModel(SRC_I, org=SO, projects=dict(digests), principals={ALICE, BOB}, **common)
+    def src(two=False):
+        return SourceModel(SRC_I, source=org_scope if two else src_scope, projects=dict(digests2 if two else digests),
+                           principals={ALICE, BOB}, grants=GRANTS, policies=POLICIES, clients={CLIENT}, **common)
 
-    def tgt(inst):
-        return TargetModel(inst, source=src_scope, projects=dict(digests), **common)
+    def tgt(inst, two=False):
+        return TargetModel(inst, source=org_scope if two else src_scope, projects=dict(digests2 if two else digests),
+                           **common)
 
     def expect(fn, prefix):
         try:
@@ -1301,7 +1369,7 @@ def check_receipts() -> int:
     #    must not reinstate the source, and B can activate.
     def c1():
         s, t = src(), tgt(TA)
-        ready_a = t.stage("imp_a", TORG, TP1)
+        t.stage("imp_a", TORG, TP1)
         cancel_a = t.cancel("imp_a")
         ready_b = t.stage("imp_b", TORG, TP2)
         retired = s.retire(ready_b, TA)
@@ -1319,7 +1387,7 @@ def check_receipts() -> int:
         ok1, m1 = expect(lambda: tb.activate("imp_1", retired, SRC_I), "receipt_invalid: retirement answers another")
         ok2, m2 = expect(lambda: s.retire(ready_b, TB), "operation_pending")
         tb_cancel = tb.cancel("imp_1")
-        ok3, m3 = expect(lambda: s.reinstate(tb_cancel, TB), "receipt_invalid: not the import attempt")
+        ok3, m3 = expect(lambda: s.reinstate(tb_cancel, TB), "receipt_invalid: not authenticated")
         return ok1 and ok2 and ok3 and ta.activate("imp_1", retired, SRC_I) == "completed", f"{m1} | {m2} | {m3}"
     cases.append(("two destinations share one package: only the accepted one activates", c2))
 
@@ -1351,19 +1419,70 @@ def check_receipts() -> int:
         return expect(lambda: s.retire(t.stage("imp_a", TORG, TP1), TB), "receipt_invalid: not authenticated")
     cases.append(("receipt not authenticated for its target instance is refused", c5))
 
-    # 6-9. Reinstatement after target retirement (§3.20.7).
+    # 6-11. Reinstatement after target retirement (§3.20.7).
     def activated():
         s, t = src(), tgt(TA)
         t.activate("imp_a", s.retire(t.stage("imp_a", TORG, TP1), TA), SRC_I)
         return s, t
 
+    def narrow(principal, permissions, client=CLIENT):
+        return {"change": "client_policy_narrow", "source_principal_id": principal, "source_project_id": SP,
+                "client": {"kind": "oauth_client", "id": client}, "permissions": permissions}
+
     def c6():
         s, t = activated()
-        changes = [{"change": "grant_revoke", "source_principal_id": BOB, "source_project_id": SP},
-                   {"change": "client_policy_narrow", "source_project_id": SP, "client_id": "https://c.example/m.json", "permissions": ["read"]}]
-        ok = s.reinstate(t.retire_target("imp_a", changes=changes), TA) == "reinstated" and s.restrictions == changes
+        changes = [{"change": "grant_revoke", "source_principal_id": BOB, "source_project_id": SP}, narrow(BOB, ["read"])]
+        ok = s.reinstate(t.retire_target("imp_a", changes=changes), TA) == "reinstated"
+        ok = ok and (BOB, SP) not in s.access["grants"] and s.access["policies"][(BOB, SP, "oauth_client", CLIENT)] == {"read"}
         return ok, "restrictions applied"
     cases.append(("same digest, altered access, every change mapped: reinstated with restrictions applied", c6))
+
+    def c6b():
+        s, t = activated()
+        ok = s.reinstate(t.retire_target("imp_a", changes=[narrow(BOB, [])]), TA) == "reinstated"
+        pol = s.access["policies"]
+        ok = ok and pol[(BOB, SP, "oauth_client", CLIENT)] == set() and pol[(ALICE, SP, "oauth_client", CLIENT)] == {"read", "write"}
+        return ok, "only Bob's policy for the shared client narrowed"
+    cases.append(("two principals share one OAuth client: only the narrowed principal is restricted", c6b))
+
+    def c6c():
+        s, t = activated()
+        s.access["policies"][(BOB, SP, "oauth_client", CLIENT)] = {"read"}  # source already narrower
+        changes = [narrow(BOB, ["read", "write"]), narrow(ALICE, ["read", "resolve"]),
+                   {"change": "grant_narrow", "source_principal_id": ALICE, "source_project_id": SP, "permissions": ["read", "resolve"]}]
+        ok = s.reinstate(t.retire_target("imp_a", changes=changes), TA) == "reinstated"
+        pol, grants = s.access["policies"], s.access["grants"]
+        ok = ok and pol[(BOB, SP, "oauth_client", CLIENT)] == {"read"} and pol[(ALICE, SP, "oauth_client", CLIENT)] == {"read"}
+        ok = ok and grants[(ALICE, SP)] == {"read"}
+        return ok, "intersection never broadens"
+    cases.append(("narrowing is intersected with current source restrictions and never broadens", c6c))
+
+    def c6d():
+        s, t = activated()
+        before, effects = copy.deepcopy(s.access), s.effects
+        ok, msg = expect(lambda: s.reinstate(t.retire_target("imp_a", changes=[narrow(BOB, ["read"], OTHER_CLIENT)]), TA),
+                         "reconciliation_required: unmapped or ambiguous client")
+        return ok and s.state == "retired" and s.access == before and s.effects == effects, msg
+    cases.append(("client without an unambiguous source mapping: refused, source stays retired, no change", c6d))
+
+    def c6e():
+        s, t = activated()
+        b = json.loads(t.retire_target("imp_a"))
+        c = narrow(BOB, ["read"])
+        c.pop("source_principal_id")
+        b["security_changes"] = [c]
+        return expect(lambda: s.reinstate(_rbytes(b), TA), "receipt_invalid: schema")
+    cases.append(("client_policy_narrow without its principal: receipt_invalid", c6e))
+
+    def c6f():
+        s, t = activated()
+        b = json.loads(t.retire_target("imp_a"))
+        c = narrow(BOB, ["read"])
+        c["client"] = {"kind": "credential", "id": "cred_0b6f0d3e-2c1a-4f6e-9d42-7a1b2c3d4e5f"}
+        b["security_changes"] = [c]
+        ok, msg = expect(lambda: s.reinstate(_rbytes(b), TA), "receipt_invalid: schema")
+        return ok and s.state == "retired", msg
+    cases.append(("credential client policy is unrepresentable in a receipt: receipt_invalid", c6f))
 
     def c7():
         s, t = activated()
@@ -1394,27 +1513,87 @@ def check_receipts() -> int:
         return expect(lambda: s.reinstate(_rbytes(b), TA), "receipt_invalid: schema")
     cases.append(("grant_revoke without source_project_id: receipt_invalid", c11))
 
-    # 12-13. Copy collisions (§3.6.7): only generated destination identifiers are checked.
-    existing = {"res_00000000-0000-4000-8000-000000000001", "res_00000000-0000-4000-8000-000000000002"}
-    originals = sorted(existing)
+    # M2. Every binding field of a source_retired receipt is compared with the staged attempt; a single
+    #     differing field is receipt_invalid, changes no state, and the genuine receipt still activates.
+    def mutated(mutate, two=False):
+        def run():
+            s, t = src(two), tgt(TA, two)
+            genuine = s.retire(t.stage("imp_a", TORG, TP1), TA)
+            b = json.loads(genuine)
+            mutate(b)
+            before = copy.deepcopy(t.attempts)
+            ok, msg = expect(lambda: t.activate("imp_a", _rbytes(b), SRC_I), "receipt_invalid")
+            ok = ok and t.attempts == before and t.effects == 0
+            return ok and t.activate("imp_a", genuine, SRC_I) == "completed", msg
+        return run
 
-    def copy_precheck(generated: dict, in_use: set):
+    def set_(path, value):
+        def m(b):
+            o = b
+            for k in path[:-1]:
+                o = o[k]
+            o[path[-1]] = value
+        return m
+
+    for label, mut, two in [
+        ("transfer_id", set_(["transfer_id"], "pkg_55555555-0000-4000-8000-000000000000"), False),
+        ("export_id", set_(["export_id"], "exp_9b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), False),
+        ("package_digest", set_(["package_digest"], "1" * 64), False),
+        ("projects[0].knowledge_sha256", set_(["projects", 0, "knowledge_sha256"], "2" * 64), False),
+        ("projects[0].target_project_id", set_(["projects", 0, "target_project_id"], TP2), False),
+        ("source.organization_id", set_(["source", "organization_id"], TORG), False),
+        ("target.project_id", set_(["target", "project_id"], TP2), False),
+        ("missing project entry", lambda b: b["projects"].pop(), True),
+        ("duplicate project entry", lambda b: b["projects"].append(dict(b["projects"][0])), False),
+    ]:
+        cases.append((f"activation refuses a retirement differing in {label}; no state change", mutated(mut, two)))
+
+    def c_src_dup():
+        s, t = src(), tgt(TA)
+        b = json.loads(t.stage("imp_a", TORG, TP1))
+        b["projects"].append(dict(b["projects"][0]))
+        ok, msg = expect(lambda: s.retire(_rbytes(b), TA), "receipt_invalid: duplicate project")
+        return ok and s.state == "held" and s.effects == 0, msg
+    cases.append(("retirement refuses a readiness with a duplicate project entry; no state change", c_src_dup))
+
+    # 12-15. Copy collisions (§3.6.7): only generated destination identifiers are checked, under §3.15.2.
+    existing = {"res_00000000-0000-4000-8000-000000000001": SO, "res_00000000-0000-4000-8000-000000000002": SO,
+                "res_00000000-0000-4000-8000-000000000009": "org_99999999-0000-4000-8000-000000000000"}
+    originals = sorted(k for k, v in existing.items() if v == SO)
+
+    def copy_precheck(generated: dict, in_use: dict, *, audience: str, owner_org: str = TORG):
         if set(generated) != set(originals):
             raise ReceiptError("package_invalid: resolution_id_map incomplete")
-        clash = set(generated.values()) & in_use
-        if clash:
-            raise ReceiptError("identity_collision: generated identifier in use")
+        for new in generated.values():
+            if new in in_use:
+                if audience == "operator":
+                    raise ReceiptError(f"identity_collision: {new} in {in_use[new]}")
+                if in_use[new] == owner_org:
+                    raise ReceiptError(f"identity_collision: {new}")
+                raise ReceiptError("identity_unavailable")
         return "ok"
 
     def c12():
         gen = {o: f"res_{uuid_v4_from('copy:' + o)}" for o in originals}
-        return copy_precheck(gen, existing) == "ok", "originals present in the same instance, copy valid"
+        return copy_precheck(gen, existing, audience="owner", owner_org=SO) == "ok", "originals present in the same instance, copy valid"
     cases.append(("same-instance copy with existing original resolutions is valid", c12))
 
+    forced = {originals[0]: "res_00000000-0000-4000-8000-000000000009", originals[1]: f"res_{uuid_v4_from('x')}"}
+
     def c13():
-        gen = {originals[0]: originals[1], originals[1]: f"res_{uuid_v4_from('x')}"}
-        return expect(lambda: copy_precheck(gen, existing), "identity_collision: generated")
-    cases.append(("copy whose generated identifier is already in use fails", c13))
+        ok, msg = expect(lambda: copy_precheck(forced, existing, audience="owner"), "identity_unavailable")
+        return ok and msg == "identity_unavailable", msg
+    cases.append(("generated identifier used in another organization: owner sees identity_unavailable only", c13))
+
+    def c14():
+        ok, msg = expect(lambda: copy_precheck(forced, existing, audience="operator"), "identity_collision: ")
+        return ok and "org_99999999" in msg, msg
+    cases.append(("generated identifier used in another organization: operator sees identity_collision detail", c14))
+
+    def c15():
+        own = {originals[0]: originals[1], originals[1]: f"res_{uuid_v4_from('y')}"}
+        return expect(lambda: copy_precheck(own, existing, audience="owner", owner_org=SO), "identity_collision: res_")
+    cases.append(("generated identifier used in the owner's own organization: may be named", c15))
 
     failures = 0
     for name, fn in cases:
@@ -1424,6 +1603,33 @@ def check_receipts() -> int:
             ok, msg = False, f"{type(e).__name__}: {e}"
         failures += not ok
         print(f"{'PASS' if ok else 'FAIL'}  receipts: {name}" + ("" if ok else f" ({msg})"))
+    return failures
+
+
+def check_cli_coverage() -> int:
+    """Every operation of MAK-0010 §3.21.3 names a schema and an operation/command value that exists (IM41)."""
+    import re
+    text = (ROOT / "standards" / "MAK-0010.md").read_text()
+    section = text[text.index("3.21.3 **Operations and output.**"):text.index("3.21.4 **Interface independence.**")]
+    rows = [r for r in section.splitlines() if r.startswith("| ") and not r.startswith("| Operation") and not r.startswith("|---")]
+    enums = {}
+    for name, key in (("export-report", "operation"), ("import-report", "operation"), ("migration-admin-output", "command")):
+        enums[name] = (key, set(json.loads((ROOT / "schemas" / f"{name}.schema.json").read_text())["properties"][key]["enum"]))
+    used = {name: set() for name in enums}
+    failures = 0
+    for row in rows:
+        cells = [c.strip() for c in row.strip("|").split("|")]
+        refs = re.findall(r"`(export-report|import-report|migration-admin-output)` \(`(operation|command): ([a-z_]+)`\)", cells[-1])
+        bad = [f"{n}:{v}" for n, k, v in refs if k != enums[n][0] or v not in enums[n][1]]
+        ok = bool(refs) and not bad
+        for n, _, v in refs:
+            used[n].add(v)
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  cli: {cells[0]}" + ("" if ok else f" (output names no valid schema value {bad or cells[-1]})"))
+    for n, (_, values) in enums.items():
+        missing = values - used[n]
+        failures += bool(missing)
+        print(f"{'PASS' if not missing else 'FAIL'}  cli: every {n} value is produced by some command" + (f" (unused: {sorted(missing)})" if missing else ""))
     return failures
 
 
@@ -1459,7 +1665,7 @@ def check() -> int:
             print(f"FAIL  {rel}: " + "; ".join(problems) + (f" ({got.get('message')})" if got.get("message") else ""))
         else:
             print(f"PASS  {rel}: {got['outcome']}{' ' + str(got['errors']) if got['errors'] else ''}")
-    failures += check_vectors() + check_audit_selection() + check_receipts()
+    failures += check_vectors() + check_audit_selection() + check_receipts() + check_cli_coverage()
     return 1 if failures else 0
 
 
