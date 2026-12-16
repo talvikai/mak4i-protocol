@@ -45,7 +45,7 @@ Decision record: [docs/MAK-0010_CHANGE_PROPOSAL.md](docs/MAK-0010_CHANGE_PROPOSA
     rollback (OD-15);
   - administrative CLI as the v1 interface (OD-18).
 - **New optional profile `server-migration`** in CONFORMANCE.md: criteria
-  EX1–EX22 and IM1–IM36. No existing profile changes. `server-migration`
+  EX1–EX22 and IM1–IM40. No existing profile changes. `server-migration`
   is added to the profile enumeration of `common.schema.json`.
 - **Schemas** (no longer architecture-defined): `export-manifest`
   (adds `purpose`, `exported_by`, `audit`, `snapshot.freeze` with
@@ -53,6 +53,10 @@ Decision record: [docs/MAK-0010_CHANGE_PROPOSAL.md](docs/MAK-0010_CHANGE_PROPOSA
   (adds purpose, state, receipts, `resolution_id_map`, signature policy,
   origin verification, `dry_run_id`, `validation`, `protocol_release`),
   the new `export-report` and `migration-receipt`; with examples.
+  `migration-receipt` binds every receipt to a `receipt_id`, both
+  `instance_id`s, the `import_id` of one attempt and the exact earlier
+  receipt it answers, and gives each target security change an
+  unambiguous scope (review corrections of 2026-12-16).
   `error.schema.json` lists the new reasons.
 - **Amendments** (additive):
   - MAK-0004 §A4.1 and §A7.6 (`rehome` conflict identifiers;

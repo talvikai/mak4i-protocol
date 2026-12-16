@@ -1,0 +1,56 @@
+{
+  "format": "mak4i-migration-receipt",
+  "receipt_id": "rcp_33333333-3333-4333-8333-333333333333",
+  "kind": "target_retired",
+  "transfer_id": "pkg_44444444-0000-4000-8000-000000000000",
+  "package_digest": "7d1a54127b222502f5b79b5fb0803061152a44f92b37e23c6527baf665d4da9a",
+  "export_id": "exp_8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+  "import_id": "imp_7d1c9a40-2b3e-4f5a-8c6d-9e0f1a2b3c4d",
+  "source": {
+    "instance_id": "ins_0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    "organization_id": "org_0b6f0d3e-2c1a-4f6e-9d42-7a1b2c3d4e5f",
+    "project_id": "prj_5a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e"
+  },
+  "target": {
+    "instance_id": "ins_9f8e7d6c-5b4a-4938-a7b6-c5d4e3f2a1b0",
+    "organization_id": "org_7c6b5a49-3827-4615-a4b3-c2d1e0f9a8b7",
+    "project_id": "prj_1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"
+  },
+  "projects": [
+    {
+      "source_project_id": "prj_5a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e",
+      "target_project_id": "prj_1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9",
+      "knowledge_sha256": "4e91078a8a655b6ecc1dac55c255dacc9fb82c6b5a23edbe5dc04585b99d1fbd"
+    }
+  ],
+  "security_changes": [
+    {
+      "change": "deactivate",
+      "source_principal_id": "prn_22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "change": "grant_revoke",
+      "source_principal_id": "prn_33333333-3333-4333-8333-333333333333",
+      "source_project_id": "prj_5a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e"
+    },
+    {
+      "change": "client_policy_narrow",
+      "source_project_id": "prj_5a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e",
+      "client_id": "https://client.example/metadata.json",
+      "permissions": [
+        "read"
+      ]
+    }
+  ],
+  "ready_receipt": {
+    "receipt_id": "rcp_11111111-1111-4111-8111-111111111111",
+    "sha256": "1f2a56215f23b2d2d05e1fd7c0b05458f2f8029a1fc9eb57c24f9eb0a883dc7e"
+  },
+  "source_retired_receipt": {
+    "receipt_id": "rcp_22222222-2222-4222-8222-222222222222",
+    "sha256": "bc6d0c95d80c888af75f863d9f852d5f97101fbe39eeeb98e0f9cfa98eba5660"
+  },
+  "issued_at": "2026-12-12T08:00:00Z",
+  "issuer": "example target instance",
+  "event_id": "evt_t_0301"
+}

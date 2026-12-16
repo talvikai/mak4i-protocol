@@ -1,7 +1,7 @@
 # MAK-0010 architecture review: native organization and project migration
 
 **For:** the owner, Codex and Shivam. **Status:** protocol complete for
-owner approval, 2026-12-15. **Normative source:** [MAK-0010](../standards/MAK-0010.md)
+owner approval, 2026-12-15; round-5 review corrections 2026-12-16. **Normative source:** [MAK-0010](../standards/MAK-0010.md)
 r0.3, with criteria in [CONFORMANCE.md](../CONFORMANCE.md#mak-0010-portable-export-and-import-migration-profile).
 **Decisions and review dispositions:** [MAK-0010_CHANGE_PROPOSAL.md](MAK-0010_CHANGE_PROPOSAL.md).
 
@@ -74,7 +74,8 @@ ships with protocol v0.4 as the optional profile `server-migration`
 | Operator abuse of offboarding | The operator only grants a time-limited, revocable export exception; owners export; legal and security restrictions take precedence | OD-23; §3.22 |
 | Secrets in packages | Never exported; closed schemas; vendor-field name check; seeded-secret test EX3 | §3.8.1–§3.8.2 |
 | Tampered or substituted package | SHA-256 per entry; optional Ed25519/ES256 JWS against configured trust anchors; unsigned packages need a digest confirmed by the owner named in `exported_by` over an independent channel, plus audited acceptance; revalidated at execution | OD-9; §3.9 |
-| Forged or replayed cutover step | Receipts bound to transfer, package digest, scopes and digests; signed or independently verified; accepted at most once | OD-21; §3.20.9 |
+| Forged or replayed cutover step | Receipts bound to transfer, package digest, both instance identifiers, one `import_id` and the exact earlier receipt; signed or independently verified for the named instance; acceptance atomic with its effect, single use, lost responses replayed byte for byte | OD-21; §3.20.4, §3.20.9 |
+| Wrong destination or stale attempt | Retirement records the one destination instance, attempt and ready receipt; another destination, or an older cancelled attempt, can neither activate nor reverse | Codex round 5; §3.20.6–§3.20.7 |
 | Stale permissions after migration | A security change after the capture point invalidates the export or the held transfer; retirement refused, so the target cannot activate | OD-24; §3.14.2, §3.20.5 |
 | Stale data from a retired source | No interface (tools, search, feed, resources, caches) serves a retired scope; `scope_retired` only to former access holders | OD-21; §3.20.8 |
 | Stale writer after lease expiry | Freeze generation fences settlement, capture, finalization and hold; every write path checks the durable freeze | Codex R1/R2; §3.14.5 |
@@ -114,7 +115,7 @@ ships with protocol v0.4 as the optional profile `server-migration`
 | Import fails before or after the commit point | Nothing visible; staged data tagged with the `import_id` removed | §3.11.4, §3.17.3 |
 | Transfer cancelled before cutover | Source hold released; target staged data removed; target never activated | §3.20.6 |
 | Completed copy must be reversed | Archived, never purged; post-import changes counted and confirmed; audited | OD-15; §3.17.3 |
-| Activated transfer must be reversed | Target retired; source reinstated only if the target never activated or is unchanged; target security changes applied to the source; otherwise a new transfer carries the later writes forward | OD-15, OD-21, OD-24; §3.20.7 |
+| Activated transfer must be reversed | Target retired; source reinstated only with a receipt bound to the attempt it retired against, if the target never activated or is unchanged; equal digests are not enough: every target security change must be mapped with an unambiguous scope (unmapped count 0) and is applied to the source atomically; otherwise a new transfer carries the later writes forward | OD-15, OD-21, OD-24; §3.20.7 |
 
 ## 6. Identity mapping
 
@@ -125,7 +126,7 @@ ships with protocol v0.4 as the optional profile `server-migration`
 | Record and resolution `organization_id`, `project` | Kept | Rewritten; originals in the import record (OD-5) |
 | `conflict_id` in resolution records | Kept | Re-derived from the target scope; mapping kept (OD-5) |
 | `resolution_id`, transfer | Kept; across instances imported, within one instance ownership moves at cutover | Same (OD-22) |
-| `resolution_id`, copy | New `res_` UUID v4; versions remapped; mapping in the import record | Same (OD-22) |
+| `resolution_id`, copy | New `res_` UUID v4; versions remapped; mapping in the import record; only the new identifiers are collision-checked, so a same-instance copy is valid | Same (OD-22) |
 | Principals in provenance and audit | Kept; shown through an explicit owner-confirmed mapping only | Same |
 | Principals for access | `unmapped` until an owner maps or creates one deactivated | Same |
 | OAuth clients | Metadata-document clients map to themselves; pre-registered clients re-registered by an administrator | Same |
@@ -150,12 +151,12 @@ ships with protocol v0.4 as the optional profile `server-migration`
 7. **Package size** (EI-O2): no splitting, no standardized maximum.
 8. **No operational evidence.** The checks cover documents, schemas and
    static packages. Running behaviour is specified by EX1–EX22 and
-   IM1–IM36, which no implementation has been tested against.
+   IM1–IM40, which no implementation has been tested against.
 
 ## 8. Next steps
 
-- Codex: final independent verification of r0.3 (requested in Talvik
-  MAK4I).
+- Codex: re-verification of the round-5 corrections (receipt binding,
+  reinstatement evidence, copy collisions), requested in Talvik MAK4I.
 - Owner: accept MAK-0010 r0.3; merge and the v0.4 tag only on explicit
   approval.
 - Reference implementation: deferred indefinitely; no work without a

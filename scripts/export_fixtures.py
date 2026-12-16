@@ -12,7 +12,9 @@ that passes, it also re-homes the data and performs a copy's resolution
 identifier remapping in memory, and checks that the knowledge digest is
 unchanged (§3.18). It also checks the digest test vectors
 (digest-vectors.json, RFC 8785 included) and the audit selection rules of
-§3.10 against unrelated activity. It writes nothing and imports nothing. It
+§3.10 against unrelated activity, and models the cutover receipt binding
+(§3.20.4, §3.20.7, §3.20.9) and copy collision rules (§3.6.7) on the review
+scenarios. It writes nothing and imports nothing. It
 is test tooling, not a conforming importer.
 
 The signing key used for the signed fixture is derived from a public,
@@ -1084,6 +1086,347 @@ def verify(path: Path, accept_unauthenticated: bool, anchors, *, origin_digest: 
     return report
 
 
+# --- Cutover receipts (MAK-0010 §3.20.4, §3.20.6, §3.20.7, §3.20.9) and copy collisions (§3.6.7) ---------
+#
+# A minimal in-memory model of the binding rules, used to check the scenarios the
+# review asked for. "Authentication" is modelled by the instance that delivered
+# the receipt through a trusted channel (`signer`); a real implementation uses
+# the JWS trust anchor or independent digest confirmation configured for that
+# instance_id. Receipts are compared by their exact bytes.
+
+class ReceiptError(Exception):
+    pass
+
+
+def _rbytes(obj: dict) -> bytes:
+    return (json.dumps(obj, indent=2, ensure_ascii=False) + "\n").encode()
+
+
+def _ref(b: bytes) -> dict:
+    return {"receipt_id": json.loads(b)["receipt_id"], "sha256": hashlib.sha256(b).hexdigest()}
+
+
+class _Side:
+    def __init__(self, instance: str):
+        self.instance = instance
+        self.seen: dict[str, tuple[str, bytes | None]] = {}  # accepted receipt_id -> (sha256, durable response)
+        self.counter = 0
+        self.effects = 0  # number of state-changing effects actually applied
+
+    def rid(self) -> str:
+        self.counter += 1
+        return f"rcp_{self.instance[4:12]}-0000-4000-8000-{self.counter:012d}"
+
+    def accept(self, b: bytes, signer: str, issuer_instance: str):
+        r = json.loads(b)
+        if signer != issuer_instance:
+            raise ReceiptError("receipt_invalid: not authenticated for the issuing instance")
+        errs = validate("migration-receipt.schema.json", r)
+        if errs:
+            raise ReceiptError(f"receipt_invalid: schema: {errs[0]}")
+        prev = self.seen.get(r["receipt_id"])
+        if prev is not None:
+            if prev[0] != hashlib.sha256(b).hexdigest():
+                raise ReceiptError("receipt_invalid: receipt_id reused with different bytes")
+            return r, prev[1]  # lost-response retry: identical durable result, no new effect
+        return r, None
+
+
+class SourceModel(_Side):
+    def __init__(self, instance, *, transfer, package_digest, export_id, org, projects, principals):
+        super().__init__(instance)
+        self.t, self.pd, self.exp, self.org = transfer, package_digest, export_id, org
+        self.projects = projects  # source project -> knowledge digest at capture
+        self.principals = set(principals)
+        self.state = "held"
+        self.ready = None  # (ready ref, import_id, target instance, target scope)
+        self.retired_ref = None
+        self.restrictions: list[dict] = []
+
+    def _common(self, r):
+        if (r["transfer_id"], r["package_digest"], r["export_id"]) != (self.t, self.pd, self.exp):
+            raise ReceiptError("receipt_invalid: transfer, package or export")
+        if r["source"]["instance_id"] != self.instance or r["source"]["organization_id"] != self.org:
+            raise ReceiptError("receipt_invalid: source instance or scope")
+
+    def retire(self, b: bytes, signer: str) -> bytes:
+        r = json.loads(b)
+        r, replay = self.accept(b, signer, r["target"]["instance_id"])
+        if replay is not None:
+            return replay
+        if r["kind"] != "target_ready":
+            raise ReceiptError("receipt_invalid: kind")
+        self._common(r)
+        if self.state != "held":
+            raise ReceiptError(f"operation_pending: source is {self.state}")
+        if r.get("validation") != "passed" or {p["source_project_id"]: p["knowledge_sha256"] for p in r["projects"]} != self.projects:
+            raise ReceiptError("receipt_invalid: validation or knowledge digests")
+        # One atomic step: retirement, the accepted ready receipt, the issued receipt and its single-use record.
+        out = {"format": "mak4i-migration-receipt", "receipt_id": self.rid(), "kind": "source_retired",
+               "transfer_id": self.t, "package_digest": self.pd, "export_id": self.exp, "import_id": r["import_id"],
+               "source": r["source"], "target": r["target"], "projects": r["projects"], "ready_receipt": _ref(b),
+               "issued_at": "2026-12-11T09:00:00Z", "event_id": f"evt_s_{self.counter}"}
+        ob = _rbytes(out)
+        self.state, self.ready, self.retired_ref = "retired", (_ref(b), r["import_id"], r["target"]["instance_id"]), _ref(ob)
+        self.seen[r["receipt_id"]] = (hashlib.sha256(b).hexdigest(), ob)
+        self.effects += 1
+        return ob
+
+    def reinstate(self, b: bytes, signer: str) -> str:
+        r = json.loads(b)
+        r, replay = self.accept(b, signer, r["target"]["instance_id"])
+        if replay is not None:
+            return replay.decode()
+        if r["kind"] not in ("target_cancelled", "target_retired"):
+            raise ReceiptError("receipt_invalid: kind")
+        self._common(r)
+        if self.state != "retired":
+            raise ReceiptError(f"operation_pending: source is {self.state}")
+        ready_ref, import_id, target_instance = self.ready
+        if (r["ready_receipt"] != ready_ref or r["import_id"] != import_id
+                or r["target"]["instance_id"] != target_instance):
+            raise ReceiptError("receipt_invalid: not the import attempt this source retired against")
+        if r["kind"] == "target_retired":
+            if r["source_retired_receipt"] != self.retired_ref:
+                raise ReceiptError("receipt_invalid: not activated by this source's retirement")
+            if {p["source_project_id"]: p["knowledge_sha256"] for p in r["projects"]} != self.projects:
+                raise ReceiptError("reconciliation_required: knowledge written at the target")
+            if r["unmapped_security_changes"] != 0:
+                raise ReceiptError("reconciliation_required: unmapped security changes")
+            for c in r["security_changes"]:
+                if "source_project_id" in c and c["source_project_id"] not in self.projects:
+                    raise ReceiptError("reconciliation_required: security change outside the transferred scope")
+                if "source_principal_id" in c and c["source_principal_id"] not in self.principals:
+                    raise ReceiptError("reconciliation_required: security change for an unmapped principal")
+            self.restrictions = list(r["security_changes"])  # applied in the same atomic step
+        self.state = "held_released"
+        self.seen[r["receipt_id"]] = (hashlib.sha256(b).hexdigest(), b"reinstated")
+        self.effects += 1
+        return "reinstated"
+
+
+class TargetModel(_Side):
+    def __init__(self, instance, *, transfer, package_digest, export_id, source, projects):
+        super().__init__(instance)
+        self.t, self.pd, self.exp, self.source, self.projects = transfer, package_digest, export_id, source, projects
+        self.attempts: dict[str, dict] = {}
+
+    def stage(self, import_id: str, org: str, project: str) -> bytes:
+        if any(a["state"] in ("awaiting_cutover", "completed") for a in self.attempts.values()):
+            raise ReceiptError("already_imported")
+        tgt = {"instance_id": self.instance, "organization_id": org, "project_id": project}
+        out = {"format": "mak4i-migration-receipt", "receipt_id": self.rid(), "kind": "target_ready",
+               "transfer_id": self.t, "package_digest": self.pd, "export_id": self.exp, "import_id": import_id,
+               "source": self.source, "target": tgt,
+               "projects": [{"source_project_id": s, "target_project_id": project, "knowledge_sha256": d}
+                            for s, d in self.projects.items()],
+               "validation": "passed", "issued_at": "2026-12-11T08:55:00Z", "event_id": f"evt_t_{self.counter}"}
+        ob = _rbytes(out)
+        self.attempts[import_id] = {"state": "awaiting_cutover", "ready": _ref(ob), "ready_obj": out}
+        return ob
+
+    def activate(self, import_id: str, b: bytes, signer: str) -> str:
+        r = json.loads(b)
+        r, replay = self.accept(b, signer, r["source"]["instance_id"])
+        if replay is not None:
+            return replay.decode()
+        a = self.attempts.get(import_id)
+        if a is None or r["kind"] != "source_retired":
+            raise ReceiptError("receipt_invalid: kind or attempt")
+        if (r["import_id"] != import_id or r["ready_receipt"] != a["ready"]
+                or r["target"]["instance_id"] != self.instance or r["package_digest"] != self.pd):
+            raise ReceiptError("receipt_invalid: retirement answers another import attempt or destination")
+        if a["state"] != "awaiting_cutover":  # serialized with cancellation; terminal states are durable
+            raise ReceiptError(f"operation_pending: attempt is {a['state']}")
+        a["state"], a["retired_ref"] = "completed", _ref(b)
+        self.seen[r["receipt_id"]] = (hashlib.sha256(b).hexdigest(), b"completed")
+        self.effects += 1
+        return "completed"
+
+    def cancel(self, import_id: str) -> bytes:
+        a = self.attempts[import_id]
+        if a["state"] != "awaiting_cutover":
+            raise ReceiptError(f"operation_pending: attempt is {a['state']}")
+        a["state"] = "cancelled"
+        o = dict(a["ready_obj"], receipt_id=self.rid(), kind="target_cancelled", ready_receipt=a["ready"],
+                 issued_at="2026-12-11T10:00:00Z", event_id=f"evt_t_{self.counter}")
+        o.pop("validation")
+        return _rbytes(o)
+
+    def retire_target(self, import_id: str, *, digest_changed=False, changes=(), unmapped=0) -> bytes:
+        a = self.attempts[import_id]
+        if a["state"] != "completed":
+            raise ReceiptError(f"operation_pending: attempt is {a['state']}")
+        a["state"] = "retired"
+        o = dict(a["ready_obj"], receipt_id=self.rid(), kind="target_retired", ready_receipt=a["ready"],
+                 source_retired_receipt=a["retired_ref"], security_changes=list(changes),
+                 unmapped_security_changes=unmapped, issued_at="2026-12-12T08:00:00Z", event_id=f"evt_t_{self.counter}")
+        o.pop("validation")
+        if digest_changed:
+            o["projects"] = [dict(p, knowledge_sha256="0" * 64) for p in o["projects"]]
+        return _rbytes(o)
+
+
+def check_receipts() -> int:
+    SRC_I = "ins_0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+    TA = "ins_aaaaaaaa-0000-4000-8000-00000000000a"
+    TB = "ins_bbbbbbbb-0000-4000-8000-00000000000b"
+    SP = "prj_5a7c1e2d-3b4f-4a6c-8e9d-0f1a2b3c4d5e"
+    SO = "org_0b6f0d3e-2c1a-4f6e-9d42-7a1b2c3d4e5f"
+    ALICE, BOB = "prn_22222222-2222-4222-8222-222222222222", "prn_33333333-3333-4333-8333-333333333333"
+    common = dict(transfer="pkg_44444444-0000-4000-8000-000000000000",
+                  package_digest="7d1a54127b222502f5b79b5fb0803061152a44f92b37e23c6527baf665d4da9a",
+                  export_id="exp_8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e")
+    digests = {SP: "4e91078a8a655b6ecc1dac55c255dacc9fb82c6b5a23edbe5dc04585b99d1fbd"}
+    src_scope = {"instance_id": SRC_I, "organization_id": SO, "project_id": SP}
+    TORG = "org_7c6b5a49-3827-4615-a4b3-c2d1e0f9a8b7"
+    TP1, TP2 = "prj_1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", "prj_2f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"
+
+    def src():
+        return SourceModel(SRC_I, org=SO, projects=dict(digests), principals={ALICE, BOB}, **common)
+
+    def tgt(inst):
+        return TargetModel(inst, source=src_scope, projects=dict(digests), **common)
+
+    def expect(fn, prefix):
+        try:
+            fn()
+        except ReceiptError as e:
+            return str(e).startswith(prefix), str(e)
+        return False, "accepted"
+
+    cases = []
+
+    # 1. A staged and cancelled at the same destination; B staged; source retires against B; A's cancellation
+    #    must not reinstate the source, and B can activate.
+    def c1():
+        s, t = src(), tgt(TA)
+        ready_a = t.stage("imp_a", TORG, TP1)
+        cancel_a = t.cancel("imp_a")
+        ready_b = t.stage("imp_b", TORG, TP2)
+        retired = s.retire(ready_b, TA)
+        ok, msg = expect(lambda: s.reinstate(cancel_a, TA), "receipt_invalid: not the import attempt")
+        ok = ok and t.activate("imp_b", retired, SRC_I) == "completed" and s.state == "retired"
+        return ok, msg
+    cases.append(("A cancelled, B activated: A's target_cancelled cannot reinstate", c1))
+
+    # 2. Two destinations stage the same package with identical (preserve) scope identifiers.
+    def c2():
+        s, ta, tb = src(), tgt(TA), tgt(TB)
+        ready_a = ta.stage("imp_1", TORG, TP1)
+        ready_b = tb.stage("imp_1", TORG, TP1)
+        retired = s.retire(ready_a, TA)
+        ok1, m1 = expect(lambda: tb.activate("imp_1", retired, SRC_I), "receipt_invalid: retirement answers another")
+        ok2, m2 = expect(lambda: s.retire(ready_b, TB), "operation_pending")
+        tb_cancel = tb.cancel("imp_1")
+        ok3, m3 = expect(lambda: s.reinstate(tb_cancel, TB), "receipt_invalid: not the import attempt")
+        return ok1 and ok2 and ok3 and ta.activate("imp_1", retired, SRC_I) == "completed", f"{m1} | {m2} | {m3}"
+    cases.append(("two destinations share one package: only the accepted one activates", c2))
+
+    # 3. Lost response: the destination re-sends the same target_ready; the source returns identical bytes, once.
+    def c3():
+        s, t = src(), tgt(TA)
+        ready = t.stage("imp_a", TORG, TP1)
+        first = s.retire(ready, TA)
+        second = s.retire(ready, TA)
+        third = t.activate("imp_a", first, SRC_I)
+        again = t.activate("imp_a", first, SRC_I)
+        return first == second and s.effects == 1 and third == again == "completed" and t.effects == 1, "replayed"
+    cases.append(("lost response: replay returns the identical durable receipt, no second effect", c3))
+
+    # 4. Cancellation and activation on one attempt are serialized, terminal states durable.
+    def c4():
+        s, t = src(), tgt(TA)
+        retired = s.retire(t.stage("imp_a", TORG, TP1), TA)
+        cancel = t.cancel("imp_a")
+        ok1, m1 = expect(lambda: t.activate("imp_a", retired, SRC_I), "operation_pending")
+        restarted = copy.deepcopy(t)  # durable state survives restart
+        ok2, m2 = expect(lambda: restarted.activate("imp_a", retired, SRC_I), "operation_pending")
+        return ok1 and ok2 and s.reinstate(cancel, TA) == "reinstated", f"{m1} | {m2}"
+    cases.append(("cancel then activate on one attempt: activation refused, also after restart", c4))
+
+    # 5. A receipt delivered by a channel authenticated for another instance is refused.
+    def c5():
+        s, t = src(), tgt(TA)
+        return expect(lambda: s.retire(t.stage("imp_a", TORG, TP1), TB), "receipt_invalid: not authenticated")
+    cases.append(("receipt not authenticated for its target instance is refused", c5))
+
+    # 6-9. Reinstatement after target retirement (§3.20.7).
+    def activated():
+        s, t = src(), tgt(TA)
+        t.activate("imp_a", s.retire(t.stage("imp_a", TORG, TP1), TA), SRC_I)
+        return s, t
+
+    def c6():
+        s, t = activated()
+        changes = [{"change": "grant_revoke", "source_principal_id": BOB, "source_project_id": SP},
+                   {"change": "client_policy_narrow", "source_project_id": SP, "client_id": "https://c.example/m.json", "permissions": ["read"]}]
+        ok = s.reinstate(t.retire_target("imp_a", changes=changes), TA) == "reinstated" and s.restrictions == changes
+        return ok, "restrictions applied"
+    cases.append(("same digest, altered access, every change mapped: reinstated with restrictions applied", c6))
+
+    def c7():
+        s, t = activated()
+        return expect(lambda: s.reinstate(t.retire_target("imp_a", unmapped=1), TA), "reconciliation_required: unmapped")
+    cases.append(("same digest, an unmapped security change: reconciliation_required", c7))
+
+    def c8():
+        s, t = activated()
+        changes = [{"change": "grant_revoke", "source_principal_id": BOB, "source_project_id": "prj_99999999-0000-4000-8000-000000000000"}]
+        return expect(lambda: s.reinstate(t.retire_target("imp_a", changes=changes), TA), "reconciliation_required: security change outside")
+    cases.append(("same digest, security change for a project outside the transfer: reconciliation_required", c8))
+
+    def c9():
+        s, t = activated()
+        changes = [{"change": "deactivate", "source_principal_id": "prn_44444444-4444-4444-8444-444444444444"}]
+        return expect(lambda: s.reinstate(t.retire_target("imp_a", changes=changes), TA), "reconciliation_required: security change for an unmapped")
+    cases.append(("same digest, security change for a principal with no source mapping: reconciliation_required", c9))
+
+    def c10():
+        s, t = activated()
+        return expect(lambda: s.reinstate(t.retire_target("imp_a", digest_changed=True), TA), "reconciliation_required: knowledge")
+    cases.append(("knowledge written at the target: reconciliation_required", c10))
+
+    def c11():
+        s, t = activated()
+        b = json.loads(t.retire_target("imp_a"))
+        b["security_changes"] = [{"change": "grant_revoke", "source_principal_id": BOB}]
+        return expect(lambda: s.reinstate(_rbytes(b), TA), "receipt_invalid: schema")
+    cases.append(("grant_revoke without source_project_id: receipt_invalid", c11))
+
+    # 12-13. Copy collisions (§3.6.7): only generated destination identifiers are checked.
+    existing = {"res_00000000-0000-4000-8000-000000000001", "res_00000000-0000-4000-8000-000000000002"}
+    originals = sorted(existing)
+
+    def copy_precheck(generated: dict, in_use: set):
+        if set(generated) != set(originals):
+            raise ReceiptError("package_invalid: resolution_id_map incomplete")
+        clash = set(generated.values()) & in_use
+        if clash:
+            raise ReceiptError("identity_collision: generated identifier in use")
+        return "ok"
+
+    def c12():
+        gen = {o: f"res_{uuid_v4_from('copy:' + o)}" for o in originals}
+        return copy_precheck(gen, existing) == "ok", "originals present in the same instance, copy valid"
+    cases.append(("same-instance copy with existing original resolutions is valid", c12))
+
+    def c13():
+        gen = {originals[0]: originals[1], originals[1]: f"res_{uuid_v4_from('x')}"}
+        return expect(lambda: copy_precheck(gen, existing), "identity_collision: generated")
+    cases.append(("copy whose generated identifier is already in use fails", c13))
+
+    failures = 0
+    for name, fn in cases:
+        try:
+            ok, msg = fn()
+        except Exception as e:  # noqa: BLE001
+            ok, msg = False, f"{type(e).__name__}: {e}"
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  receipts: {name}" + ("" if ok else f" ({msg})"))
+    return failures
+
+
 def check() -> int:
     global REG
     REG = registry()
@@ -1116,7 +1459,7 @@ def check() -> int:
             print(f"FAIL  {rel}: " + "; ".join(problems) + (f" ({got.get('message')})" if got.get("message") else ""))
         else:
             print(f"PASS  {rel}: {got['outcome']}{' ' + str(got['errors']) if got['errors'] else ''}")
-    failures += check_vectors() + check_audit_selection()
+    failures += check_vectors() + check_audit_selection() + check_receipts()
     return 1 if failures else 0
 
 

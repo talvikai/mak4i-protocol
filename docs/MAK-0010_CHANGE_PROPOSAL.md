@@ -1,6 +1,6 @@
 # MAK-0010 change proposal and decision record (native organization and project migration)
 
-**Status: protocol complete for owner approval, round 4 (2026-12-15).**
+**Status: protocol complete for owner approval, round 4 (2026-12-15), with round-5 review corrections (2026-12-16).**
 All owner decisions are approved and applied: OD-1–OD-24 and
 interpretations I-1–I-6. Every finding of Codex's two independent reviews
 of r0.2 is addressed. Nothing is merged, released, tagged or
@@ -16,7 +16,7 @@ approval dependency for this protocol.
 
 Normative text: [MAK-0010](../standards/MAK-0010.md) revision 0.3.
 Acceptance criteria: [CONFORMANCE.md](../CONFORMANCE.md#mak-0010-portable-export-and-import-migration-profile),
-profile `server-migration` (EX1–EX22, IM1–IM36). Architecture summary:
+profile `server-migration` (EX1–EX22, IM1–IM40). Architecture summary:
 [MAK-0010_ARCHITECTURE_REVIEW.md](MAK-0010_ARCHITECTURE_REVIEW.md).
 
 Earlier documents on this branch, in order:
@@ -179,6 +179,12 @@ Sources: `mak-0010-independent-review-fe6758d` (follow-ups 1–4) and
 | R8 + follow-up 1: `server-migration` fails the closed profile enumeration | High | Added to `common.schema.json` profiles; MAK-0008 §10.5 amended; positive and negative whoami examples | `common.schema.json`; MAK-0008 §10.5 | `mak4i_whoami.output.valid-migration-profile.json`, `…invalid-unknown-profile.json` |
 | Follow-up 3: §3.20.3 permits a second writable copy on acknowledgement | — | Removed; see OD-21 | §3.20.7 | EX20 |
 | Proposal §8: replace post-Friday implementation planning with indefinite deferral | — | Done; MAK-0010 §5 too | §8 below; MAK-0010 §5 | — |
+| Round 5, H1 (§3.20.4/§3.20.9, schema): `source_retired` requires only `export_id`; target and `import_id` optional; `issuer` informational. Two destinations can share package, preserved scope IDs and digests; receiver-local single use does not establish a unique destination; another cancelled staging could supply a reversal receipt (Codex, c55291e) | High | Every receipt requires `receipt_id`, `export_id`, `import_id`, source and target with `instance_id`; every receipt after `target_ready` names that exact receipt (`ready_receipt`); `target_retired` names its `source_retired` receipt. Retirement records the destination instance, attempt and ready receipt; activation, cancellation and reversal check them | §3.20.4, §3.20.6, §3.20.7, §3.20.9; `migration-receipt.schema.json` | IM27, IM28, IM37; `receipts:` scenarios (a)–(c); invalid examples `…-without-target-or-import`, `…-without-ready-receipt`, `…-target-without-instance`, `…-source-without-instance` |
+| Round 5, H1 follow-up: A cancelled, B staged and retired against; A's older `target_cancelled` still matches package, scope and digest (Codex, Dec 16 recheck) | High | Reinstatement requires the recorded destination instance, `import_id` and ready receipt; a cancelled attempt never authorizes another | §3.20.6, §3.20.7 | IM37(a); `receipts: A cancelled, B activated` |
+| Round 5, H1: persist acceptance atomically with its effect; identical durable receipt bytes after lost delivery without repeating the effect; serialize cancellation vs activation; durable terminal state after restart | High | Acceptance, effect and response stored atomically; same receipt returns recorded bytes; reused `receipt_id` with other bytes refused; activation and cancellation serialized, terminal state durable | §3.20.4, §3.20.9 | IM38; `receipts: lost response`, `cancel then activate … after restart` |
+| Round 5, H2 (§3.20.7): digest equality cannot prove reconciliation; `grant_revoke` without `source_project_id`; client-policy narrowing not expressible | High | Equal digests declared insufficient. Six change kinds with required scope fields; `unmapped_security_changes` must be 0; changes outside the transfer or without mapping refuse with `reconciliation_required`; listed changes applied atomically | §3.20.7; schema `$defs/securityChange` | EX20, IM39; `receipts:` same digest + altered access (applied / unmapped / outside project / unmapped principal); example `invalid-grant-revoke-without-project.json`, `invalid-client-policy-narrow-without-client.json` |
+| Round 5, M (§3.6.7): collision text contradicts "copy cannot collide" | Medium | Split by purpose: copy checks only generated identifiers; originals kept as `resolution_id_map` evidence; same-instance copy valid | §3.6.7 | IM40; `receipts:` copy scenarios |
+| Round 5, advisory (§3.11.7, §3.4.8): same cursor does not establish same permissions or session | — | Stated: a cursor is a position, never permission evidence; reauthorize and cold-refresh after a change of installation or access context | §3.11.7 | IM24 (unchanged) |
 | Keep optional profile, preserve legacy IDs, test fresh assignment separately, no dependency on Reference migration | — | Unchanged and confirmed: profile optional; legacy fixture `valid/project-legacy-v0.3`; MAK-0010 adds no tool | §1, §3.13.4 | IM13 |
 
 ## 5. Items assigned to Claude and Codex (R-1–R-8 of round 3)
@@ -211,11 +217,14 @@ Sources: `mak-0010-independent-review-fe6758d` (follow-ups 1–4) and
 ## 7. Evidence on this branch
 
 - `python scripts/validate_protocol.py`: all seven checks pass (30
-  schemas, 259 examples, 13 artifacts, 43 Markdown files, 10 standards,
+  schemas, 271 examples, 13 artifacts, 43 Markdown files, 10 standards,
   status, 15 consistency checks).
-- `python scripts/export_fixtures.py check`: 66 of 66 pass, namely
+- `python scripts/export_fixtures.py check`: 79 of 79 pass, namely
   32 fixtures (8 valid, 24 invalid), 5 RFC 8785 canonical vectors,
-  13 digest vectors, 9 digest relations and 7 audit selection checks.
+  13 digest vectors, 9 digest relations, 7 audit selection checks and
+  13 receipt/collision scenarios (round 5). Each new invalid example
+  fails on its intended field; mutating the binding, unmapped-count,
+  replay or activation checks makes the corresponding scenario fail.
   Every valid package keeps its knowledge digest when re-homed, and when
   copied and restored. `build` is deterministic (two builds are
   byte-identical).
@@ -237,8 +246,9 @@ to support it.
 
 | Work | Who | Days |
 |---|---|---|
-| Final independent verification of the r0.3 deltas | Codex | 0.5–1 |
-| Fixes from that verification, if any | Claude | 0–0.5 |
+| Final independent verification of the r0.3 deltas | Codex | done: changes requested (c55291e) |
+| Round-5 corrections | Claude | done (this commit) |
+| Re-verification of the round-5 corrections | Codex | 0.5 |
 | Owner approval, then merge and v0.4 tag only on explicit approval | Owner | — |
 
 **Reference implementation: deferred indefinitely.** No plan, scope or
@@ -266,7 +276,7 @@ the diff of this round rather than from this record:
 ## 10. Remaining blockers and gates
 
 **Blocking protocol approval:**
-1. Codex's final verification of r0.3 (requested in Talvik MAK4I).
+1. Codex's re-verification of the round-5 corrections (requested in Talvik MAK4I).
 2. The owner's acceptance of MAK-0010 r0.3.
 
 **Not blocking:**
