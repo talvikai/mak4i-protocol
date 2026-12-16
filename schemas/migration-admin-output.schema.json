@@ -1,0 +1,713 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/migration-admin-output.schema.json",
+  "title": "Migration administrative output",
+  "description": "JSON output of the MAK-0010 administrative CLI commands that are not export, import or cutover operations (§3.21.3): queries (freeze status, retired or suspended scope audit, import status) and administrative operations (export exceptions, mapping confirmation, access-plan application, rollback of a completed copy). Never contains a secret or record content.",
+  "x-mak4i-schema-version": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "command",
+    "category",
+    "outcome",
+    "acting_principal_id",
+    "findings"
+  ],
+  "properties": {
+    "command": {
+      "enum": [
+        "export_freezes",
+        "audit_read",
+        "import_status",
+        "exception_grant",
+        "exception_revoke",
+        "import_map",
+        "import_apply_access",
+        "import_rollback"
+      ],
+      "description": "The command (§3.21.3). Names are fixed here; CLI spellings are illustrative."
+    },
+    "category": {
+      "enum": [
+        "query",
+        "operation"
+      ],
+      "description": "query: reads state and changes nothing. operation: changes state and is audited."
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed"
+      ]
+    },
+    "acting_principal_id": {
+      "$ref": "common.schema.json#/$defs/principalId",
+      "description": "The authenticated principal (§3.21.2); the instance operator for operator commands."
+    },
+    "organization_id": {
+      "$ref": "common.schema.json#/$defs/organizationId"
+    },
+    "import_id": {
+      "$ref": "common.schema.json#/$defs/nonEmptyString"
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "freezes": {
+      "type": "array",
+      "description": "export_freezes: active freezes and holds of the organization (§3.14.5).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "export_id",
+          "organization_id",
+          "generation"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "freeze",
+              "hold"
+            ]
+          },
+          "export_id": {
+            "type": "string",
+            "pattern": "^exp_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "organization_id": {
+            "$ref": "common.schema.json#/$defs/organizationId"
+          },
+          "project_id": {
+            "$ref": "common.schema.json#/$defs/projectId"
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expires_at": {
+            "$ref": "common.schema.json#/$defs/timestamp",
+            "description": "freeze only; a hold has no expiry."
+          }
+        },
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "hold"
+            }
+          }
+        },
+        "then": {
+          "not": {
+            "required": [
+              "expires_at"
+            ]
+          }
+        },
+        "else": {
+          "required": [
+            "expires_at"
+          ]
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope_state",
+        "events"
+      ],
+      "description": "audit_read: the retirement record and audit history of a retired or suspended scope (§3.20.8, §3.22.2). No knowledge content.",
+      "properties": {
+        "scope_state": {
+          "enum": [
+            "retired",
+            "suspended"
+          ]
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/projectId"
+        },
+        "retirement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "retired_at",
+            "export_id"
+          ],
+          "properties": {
+            "retired_at": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            "export_id": {
+              "type": "string",
+              "pattern": "^exp_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "source_retired_receipt_sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "admin-event.schema.json"
+          }
+        },
+        "next_cursor": {
+          "type": "string",
+          "description": "Present when more events remain; the listing is complete only without it."
+        }
+      }
+    },
+    "exception": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization_id",
+        "state",
+        "purposes",
+        "expires_at"
+      ],
+      "description": "exception_grant, exception_revoke: the export exception after the command (§3.22.3). Operator only.",
+      "properties": {
+        "organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "state": {
+          "enum": [
+            "in_effect",
+            "revoked",
+            "expired"
+          ]
+        },
+        "purposes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "copy",
+              "transfer"
+            ]
+          }
+        },
+        "expires_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "reason": {
+          "$ref": "common.schema.json#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "import_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "purpose",
+        "identity_mode",
+        "package_digest"
+      ],
+      "description": "import_status: the import record summary (§3.12.1); mappings and receipts as in the import report.",
+      "properties": {
+        "state": {
+          "enum": [
+            "pending",
+            "awaiting_cutover",
+            "completed",
+            "failed",
+            "cancelled",
+            "rolled_back",
+            "retired"
+          ]
+        },
+        "purpose": {
+          "enum": [
+            "copy",
+            "transfer"
+          ]
+        },
+        "identity_mode": {
+          "enum": [
+            "preserve",
+            "rehome"
+          ]
+        },
+        "package_digest": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "updated_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "receipts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "direction",
+              "sha256"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "target_ready",
+                  "source_retired",
+                  "target_cancelled",
+                  "target_retired"
+                ]
+              },
+              "direction": {
+                "enum": [
+                  "issued",
+                  "accepted"
+                ]
+              },
+              "sha256": {
+                "$ref": "common.schema.json#/$defs/sha256"
+              }
+            }
+          }
+        }
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "result"
+      ],
+      "description": "import_map: one confirmed mapping (§3.7.3). Applying access is a separate operation.",
+      "properties": {
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "principal_id": {
+              "$ref": "common.schema.json#/$defs/principalId"
+            },
+            "client": {
+              "$ref": "common.schema.json#/$defs/clientIdentity"
+            }
+          },
+          "minProperties": 1,
+          "maxProperties": 1
+        },
+        "result": {
+          "enum": [
+            "existing",
+            "new_deactivated",
+            "unmapped"
+          ]
+        },
+        "target_principal_id": {
+          "$ref": "common.schema.json#/$defs/principalId"
+        },
+        "target_client": {
+          "$ref": "common.schema.json#/$defs/clientIdentity"
+        }
+      }
+    },
+    "applied": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grants_applied",
+        "client_policies_applied"
+      ],
+      "description": "import_apply_access: grants and client policies an owner applied from the inert access plan (§3.7.2).",
+      "properties": {
+        "grants_applied": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "client_policies_applied": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "principal_id",
+              "project_id",
+              "permissions"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "grant",
+                  "client_policy"
+                ]
+              },
+              "principal_id": {
+                "$ref": "common.schema.json#/$defs/principalId"
+              },
+              "project_id": {
+                "$ref": "common.schema.json#/$defs/projectId"
+              },
+              "client": {
+                "$ref": "common.schema.json#/$defs/clientIdentity"
+              },
+              "permissions": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/permission"
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "client_policy"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "client"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "client"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "rollback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "post_import_changes",
+        "confirmed"
+      ],
+      "description": "import_rollback: rollback of a completed copy by archiving (§3.17.3).",
+      "properties": {
+        "state": {
+          "const": "rolled_back"
+        },
+        "post_import_changes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmed": {
+          "type": "boolean"
+        },
+        "archived_project_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/projectId"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "post_import_changes": {
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "post_import_changes"
+        ]
+      },
+      "then": {
+        "properties": {
+          "confirmed": {
+            "const": true
+          }
+        }
+      }
+    },
+    "findings": {
+      "$ref": "import-report.schema.json#/properties/findings"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "enum": [
+              "export_freezes",
+              "audit_read",
+              "import_status"
+            ]
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "category": {
+            "const": "query"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "category": {
+            "const": "operation"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "enum": [
+              "import_status",
+              "import_map",
+              "import_apply_access",
+              "import_rollback"
+            ]
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "required": [
+          "import_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "enum": [
+              "export_freezes",
+              "audit_read",
+              "exception_grant",
+              "exception_revoke"
+            ]
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "required": [
+          "organization_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "findings": {
+            "contains": {
+              "properties": {
+                "severity": {
+                  "const": "error"
+                }
+              },
+              "required": [
+                "severity"
+              ]
+            }
+          }
+        }
+      },
+      "description": "A failed command reports at least one error finding."
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "export_freezes"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "command",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "freezes"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "audit_read"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "command",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "audit"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "exception_grant"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "command",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "exception"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "exception_revoke"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "command",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "exception"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "import_status"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "command",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "import_record"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "import_map"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "command",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "mapping"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "import_apply_access"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "command",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "applied"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "import_rollback"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "command",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "rollback"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,505 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/migration-receipt.schema.json",
+  "title": "Migration receipt",
+  "description": "Binds one step of a cross-instance transfer to the other side (MAK-0010 §3.20.9). Every receipt names the source and destination instances and the one import attempt it belongs to; a retirement, cancellation or retirement-of-target receipt also names the exact earlier receipt it answers. Contains no record content and no secret. Authenticated by a detached JWS (typ mak4i-migration-receipt+jws) or by an independently verified SHA-256 of its exact bytes.",
+  "x-mak4i-schema-version": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "receipt_id",
+    "kind",
+    "transfer_id",
+    "package_digest",
+    "export_id",
+    "import_id",
+    "source",
+    "target",
+    "projects",
+    "issued_at",
+    "event_id"
+  ],
+  "properties": {
+    "format": {
+      "const": "mak4i-migration-receipt"
+    },
+    "receipt_id": {
+      "$ref": "#/$defs/receiptId",
+      "description": "Unique identifier of this receipt, assigned by its issuer."
+    },
+    "kind": {
+      "enum": [
+        "target_ready",
+        "source_retired",
+        "target_cancelled",
+        "target_retired"
+      ],
+      "description": "target_ready and target_cancelled and target_retired are issued by the target; source_retired by the source."
+    },
+    "transfer_id": {
+      "type": "string",
+      "pattern": "^pkg_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "The transfer package's package_id."
+    },
+    "package_digest": {
+      "$ref": "common.schema.json#/$defs/sha256",
+      "description": "SHA-256 of the transfer package's manifest.json (§3.9.2)."
+    },
+    "export_id": {
+      "type": "string",
+      "pattern": "^exp_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "The source export of this transfer."
+    },
+    "import_id": {
+      "$ref": "common.schema.json#/$defs/nonEmptyString",
+      "description": "The one import attempt this receipt belongs to. Every attempt of the same package has its own import_id."
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instance_id",
+        "organization_id"
+      ],
+      "properties": {
+        "instance_id": {
+          "$ref": "#/$defs/instanceId"
+        },
+        "organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/projectId"
+        }
+      },
+      "description": "The source instance and scope."
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instance_id",
+        "organization_id"
+      ],
+      "properties": {
+        "instance_id": {
+          "$ref": "#/$defs/instanceId"
+        },
+        "organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/projectId"
+        }
+      },
+      "description": "The destination instance and scope of this import attempt."
+    },
+    "projects": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Per project: the knowledge digest of the source at the capture point (source_retired) or of the target (target_ready, target_retired).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_project_id",
+          "knowledge_sha256"
+        ],
+        "properties": {
+          "source_project_id": {
+            "$ref": "common.schema.json#/$defs/projectId"
+          },
+          "target_project_id": {
+            "$ref": "common.schema.json#/$defs/projectId"
+          },
+          "knowledge_sha256": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "validation": {
+      "enum": [
+        "passed"
+      ],
+      "description": "target_ready only: post-import validation passed (§3.18.4)."
+    },
+    "ready_receipt": {
+      "$ref": "#/$defs/receiptRef",
+      "description": "source_retired, target_cancelled and target_retired: the exact target_ready receipt of this import attempt (the one the source accepted when it retired)."
+    },
+    "source_retired_receipt": {
+      "$ref": "#/$defs/receiptRef",
+      "description": "target_retired only: the exact source_retired receipt that activated this import attempt."
+    },
+    "security_changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/securityChange"
+      },
+      "description": "target_retired only: every security change made at the target after activation, mapped to source identifiers (§3.20.7)."
+    },
+    "unmapped_security_changes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "target_retired only: number of security changes made at the target after activation that could not be expressed with an unambiguous source scope. Reinstatement is refused unless it is 0."
+    },
+    "issued_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "issuer": {
+      "type": "string",
+      "description": "Informational display name of the issuing implementation; never used for authorization (use source/target instance_id)."
+    },
+    "event_id": {
+      "$ref": "common.schema.json#/$defs/nonEmptyString",
+      "description": "The administrative event that issued the receipt (transfer.receipt_issue)."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "target_ready"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "validation"
+        ],
+        "not": {
+          "required": [
+            "ready_receipt"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "ready_receipt"
+        ],
+        "not": {
+          "required": [
+            "validation"
+          ]
+        }
+      },
+      "description": "target_ready reports validation; every later receipt names the exact target_ready receipt of its import attempt."
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "target_retired"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "source_retired_receipt",
+          "security_changes",
+          "unmapped_security_changes"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "source_retired_receipt"
+              ]
+            },
+            {
+              "required": [
+                "security_changes"
+              ]
+            },
+            {
+              "required": [
+                "unmapped_security_changes"
+              ]
+            }
+          ]
+        }
+      },
+      "description": "Only target_retired names the source_retired receipt that activated it and lists security changes (possibly none) with the unmapped count."
+    },
+    {
+      "properties": {
+        "projects": {
+          "items": {
+            "required": [
+              "target_project_id"
+            ]
+          }
+        }
+      },
+      "description": "Every receipt belongs to an attempt that reached readiness, so every source project is mapped to its target project."
+    }
+  ],
+  "$defs": {
+    "instanceId": {
+      "type": "string",
+      "pattern": "^ins_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "Stable identifier of one implementation instance (MAK-0010 §3.20.9): generated once, never changed or reused. Authenticated through the trust anchor or independent confirmation that the receiver configured for that instance."
+    },
+    "receiptRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "receipt_id",
+        "sha256"
+      ],
+      "description": "The exact earlier receipt this one answers: its receipt_id and the SHA-256 of its exact bytes.",
+      "properties": {
+        "receipt_id": {
+          "$ref": "#/$defs/receiptId"
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "receiptId": {
+      "type": "string",
+      "pattern": "^rcp_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "securityChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "change"
+      ],
+      "properties": {
+        "change": {
+          "enum": [
+            "deactivate",
+            "role_demote",
+            "grant_revoke",
+            "grant_narrow",
+            "client_policy_narrow",
+            "restriction_mode_on"
+          ]
+        },
+        "source_principal_id": {
+          "$ref": "common.schema.json#/$defs/principalId"
+        },
+        "source_project_id": {
+          "$ref": "common.schema.json#/$defs/projectId"
+        },
+        "role": {
+          "enum": [
+            "member"
+          ],
+          "description": "role_demote: the role after the change."
+        },
+        "permissions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "read",
+              "write",
+              "resolve"
+            ]
+          },
+          "description": "grant_narrow, client_policy_narrow: the permissions that remain (possibly none). Applied at the source as the intersection with its current grant or policy, never as a replacement that could add a permission."
+        },
+        "client": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id"
+          ],
+          "properties": {
+            "kind": {
+              "const": "oauth_client",
+              "description": "Only an OAuth client identity can be mapped to the source. A policy on a credential names a target credential, which has no source counterpart (credentials are never exported, §3.8.1): such a change is counted in unmapped_security_changes."
+            },
+            "id": {
+              "$ref": "common.schema.json#/$defs/nonEmptyString",
+              "description": "The source OAuth client_id (pre-registered client mapped through the import record, or metadata-document URL)."
+            }
+          },
+          "description": "client_policy_narrow: the typed source client identity of the policy (MAK-0006 §5.7.1, common.schema.json clientIdentity restricted to kind oauth_client)."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "change": {
+                "enum": [
+                  "deactivate",
+                  "role_demote"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source_principal_id"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "source_project_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "client"
+                  ]
+                },
+                {
+                  "required": [
+                    "permissions"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "change": {
+                "const": "role_demote"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "role"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "role"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "change": {
+                "const": "grant_revoke"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source_principal_id",
+              "source_project_id"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "client"
+                  ]
+                },
+                {
+                  "required": [
+                    "permissions"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "change": {
+                "const": "grant_narrow"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source_principal_id",
+              "source_project_id",
+              "permissions"
+            ],
+            "not": {
+              "required": [
+                "client"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "change": {
+                "const": "client_policy_narrow"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source_principal_id",
+              "source_project_id",
+              "client",
+              "permissions"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "client"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "change": {
+                "const": "restriction_mode_on"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source_project_id"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "source_principal_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "client"
+                  ]
+                },
+                {
+                  "required": [
+                    "permissions"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "One security change made at the target after activation, with an unambiguous source scope (MAK-0010 §3.20.7). A client policy is keyed by principal, project and typed client (MAK-0006 §5.7.2), so client_policy_narrow names all three."
+    }
+  }
+}

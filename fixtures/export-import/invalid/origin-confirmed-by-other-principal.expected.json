@@ -1,0 +1,13 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
+  "errors": [
+    "origin_not_verified"
+  ],
+  "origin_confirmed_by": "prn_22222222-2222-4222-8222-222222222222",
+  "note": "The digest was confirmed by someone other than the exporting owner named in exported_by (MAK-0010 §3.9.6, Codex R4)."
+}

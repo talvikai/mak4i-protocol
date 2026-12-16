@@ -1,0 +1,15 @@
+{
+  "outcome": "succeeded",
+  "errors": [],
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
+  "open_conflicts": [
+    "cfl_272cfd07959fd375c148e69ce913e625"
+  ],
+  "current_heads": 6,
+  "integrity_errors": 0,
+  "warnings": [],
+  "note": "select_winner, merge and separate_subjects records, plus an aborted attempt that leaves the conflict open; a copy remaps every resolution_id consistently and the restored digest is unchanged (MAK-0010 §3.6.7, §3.18.2, Codex R6)."
+}

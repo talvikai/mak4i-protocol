@@ -1,0 +1,14 @@
+{
+  "command": "import_rollback",
+  "category": "operation",
+  "outcome": "failed",
+  "acting_principal_id": "prn_11111111-1111-4111-8111-111111111111",
+  "import_id": "imp_7f3e2d1c",
+  "findings": [
+    {
+      "severity": "error",
+      "code": "confirmation_required",
+      "message": "2 changes were made after the import; rollback needs explicit confirmation."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_only",
+  "errors": [
+    "authenticity_not_accepted"
+  ],
+  "note": "Origin verified and accepted, but the organization policy requires a verified signature."
+}

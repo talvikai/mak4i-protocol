@@ -58,7 +58,10 @@
             "server_assigned_id",
             "reservation_pending",
             "recovery_blocked",
-            "outcome_unverified"
+            "outcome_unverified",
+            "scope_fenced",
+            "import_pending",
+            "scope_retired"
           ],
           "description": "More specific cause within `code` (MAK-0008 \u00a79.2). Clients ignore unknown reasons."
         },

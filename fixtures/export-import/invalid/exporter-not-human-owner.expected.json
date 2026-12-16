@@ -1,0 +1,12 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
+  "errors": [
+    "package_invalid"
+  ],
+  "note": "exported_by names an agent; only a human owner exports (MAK-0010 §3.1.2, I-3)."
+}

@@ -1,0 +1,12 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
+  "errors": [
+    "package_invalid"
+  ],
+  "note": "A project-relevant organization event keeps its detail; it must be omitted (MAK-0010 §3.10.4)."
+}

@@ -1,0 +1,11 @@
+{
+  "note": "TEST key only: derived from a public seed in scripts/export_fixtures.py.",
+  "keys": [
+    {
+      "kid": "fixture-test-key-1",
+      "alg": "EdDSA",
+      "crv": "Ed25519",
+      "x": "IiRaTnHyTiMa8LO3U3iBP-m3ug3qkU7CBQ_WgCuos6E"
+    }
+  ]
+}

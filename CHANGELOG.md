@@ -6,7 +6,85 @@ implementation's release version.
 
 ## Unreleased
 
-Nothing yet.
+### Proposed for v0.4, not approved: MAK-0010 Portable Export and Import
+Owner decisions OD-1–OD-24 and interpretations I-1–I-6 of 2026-12-15
+(Talvik MAK4I `MAK-0010-OD-1`…`24`, `MAK-0010-I-1`…`6`) fold MAK-0010 into
+v0.4 before its tag (OD-17). No owner decision is pending. This entry
+moves into the v0.4 section when the owner approves MAK-0010 r0.3.
+Decision record: [docs/MAK-0010_CHANGE_PROPOSAL.md](docs/MAK-0010_CHANGE_PROPOSAL.md).
+- **New standard [MAK-0010](standards/MAK-0010.md)** r0.3, Draft (number
+  provisional):
+  - portable package (ZIP + JSON Lines, manifest with SHA-256 per entry,
+    optional detached JWS);
+  - organization- and project-level export by human owners only (OD-12,
+    I-3), and import into new destinations only (OD-2), by human
+    destination owners or the human operator (I-5);
+  - `preserve` / `rehome` identity modes, with record identifiers always
+    kept (OD-3–OD-5);
+  - purposes `transfer` (exclusive ownership: source hold, cutover that
+    retires the source before activating the target, cancellation,
+    controlled reversal, retired scopes, migration receipts) and `copy`
+    (independent copy) (OD-21);
+  - transfer keeps resolution identifiers and moves ownership within one
+    instance; copy assigns new ones with a mapping (OD-22);
+  - suspended organizations exported only under an operator-granted,
+    time-limited export exception (OD-23);
+  - mandatory export precheck and dry-run with revalidation and
+    invalidation (OD-7, I-4);
+  - migration-scope write freeze for every export (I-1), with drain,
+    generation fencing and safe lease recovery (OD-6); security changes
+    never frozen and invalidating from the capture point (OD-24);
+  - signature policy and independent origin verification bound to the
+    exporting owner (OD-9); encryption requirements (OD-10);
+  - mandatory, scoped audit history with project-relevant organization
+    events and counts of eligible withheld events only (OD-11, I-2, I-6);
+  - protocol-release precheck (OD-13);
+  - post-import validation and knowledge digest with defined
+    normalization and RFC 8785 vectors (OD-16); one visibility switch,
+    exclusive recovery and durable cleanup; audited, non-destructive
+    rollback (OD-15);
+  - administrative CLI as the v1 interface (OD-18).
+- **New optional profile `server-migration`** in CONFORMANCE.md: criteria
+  EX1–EX22 and IM1–IM41. No existing profile changes. `server-migration`
+  is added to the profile enumeration of `common.schema.json`.
+- **Schemas** (no longer architecture-defined): `export-manifest`
+  (adds `purpose`, `exported_by`, `audit`, `snapshot.freeze` with
+  `generation`), `export-organization`, `export-project`, `import-report`
+  (adds purpose, state, receipts, `resolution_id_map`, signature policy,
+  origin verification, `dry_run_id`, `validation`, `protocol_release`),
+  the new `export-report` and `migration-receipt`; with examples.
+  `migration-receipt` binds every receipt to a `receipt_id`, both
+  `instance_id`s, the `import_id` of one attempt and the exact earlier
+  receipt it answers, and gives each target security change an
+  unambiguous scope; `client_policy_narrow` carries the full
+  client-policy key (source principal, project, typed `oauth_client`
+  identity) (review corrections of 2026-12-16). New
+  `migration-admin-output` for the CLI's queries and administrative
+  operations (freeze status, scope audit, import status, export
+  exceptions, mapping, access application, copy rollback). A report is
+  written only when its required fields are known; earlier failures
+  (malformed package, unknown or inaccessible identifier, access denied)
+  return `error.schema.json` JSON, identical for unknown and inaccessible
+  identifiers.
+  `error.schema.json` lists the new reasons.
+- **Amendments** (additive):
+  - MAK-0004 §A4.1 and §A7.6 (`rehome` conflict identifiers;
+    `resolution_id` unique within an implementation; transfer and copy);
+  - MAK-0005 §A3.3 and §A8.1 (re-homed scope fields; copy remapping;
+    restored versions);
+  - MAK-0006 §1.2, §1.3, §8.1, §8.2, §8.5 and §8.6 (export exception;
+    retired scopes; owner-only export and transfer steps; operator
+    organization import; migration audit actions; refused operations);
+  - MAK-0008 §9 (`operation_pending` reasons `scope_fenced` and
+    `import_pending`; `access_denied` reason `scope_retired`), §10.5
+    (`server-migration` profile name) and §14.3 (feed start after a
+    `preserve` import; no feed for a retired project; no new event kind);
+  - GOVERNANCE (package format version is not a protocol version).
+- **Fixtures:** `fixtures/export-import/`, with 8 valid and 24 invalid
+  packages, knowledge digest vectors and audit selection checks, built
+  and checked by `scripts/export_fixtures.py`.
+- **Review documents:** [docs/MAK-0010_ARCHITECTURE_REVIEW.md](docs/MAK-0010_ARCHITECTURE_REVIEW.md),
+  [docs/EXPORT_IMPORT_ASSESSMENT.md](docs/EXPORT_IMPORT_ASSESSMENT.md).
 
 ## v0.4 (Draft) — proposed in #18, not yet merged or tagged
 

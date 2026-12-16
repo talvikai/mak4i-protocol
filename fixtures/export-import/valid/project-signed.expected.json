@@ -1,0 +1,15 @@
+{
+  "outcome": "succeeded",
+  "errors": [],
+  "authenticity": "verified",
+  "accept_unauthenticated": false,
+  "origin_digest": null,
+  "policy": "verified_only",
+  "open_conflicts": [
+    "cfl_272cfd07959fd375c148e69ce913e625"
+  ],
+  "current_heads": 3,
+  "integrity_errors": 0,
+  "warnings": [],
+  "note": "Same content, signed with the published TEST key; verified against trust-anchors.json under policy verified_only."
+}

@@ -1,0 +1,12 @@
+{
+  "outcome": "failed",
+  "warnings": null,
+  "authenticity": "unsigned",
+  "accept_unauthenticated": true,
+  "origin_digest": "manifest",
+  "policy": "verified_or_origin_verified",
+  "errors": [
+    "package_invalid"
+  ],
+  "note": "An audit event of another organization in the package (MAK-0010 §3.10.3, §3.15.1)."
+}

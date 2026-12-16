@@ -1,0 +1,834 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/import-report.schema.json",
+  "title": "Import report",
+  "description": "Result of an import or dry-run (MAK-0010 §3.12.2). Never contains record content or secrets.",
+  "x-mak4i-schema-version": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "operation",
+    "outcome",
+    "package_digest",
+    "package_id",
+    "purpose",
+    "identity_mode",
+    "authenticity",
+    "findings"
+  ],
+  "properties": {
+    "import_id": {
+      "$ref": "common.schema.json#/$defs/nonEmptyString",
+      "description": "Present for an import; absent for a dry-run."
+    },
+    "dry_run_id": {
+      "type": "string",
+      "pattern": "^dry_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "A dry-run's own identifier; for an import, the dry-run it executed (MAK-0010 §3.1.4)."
+    },
+    "operation": {
+      "enum": [
+        "import",
+        "dry_run",
+        "activate",
+        "cancel",
+        "target_retire"
+      ],
+      "description": "dry_run and import (MAK-0010 §3.11); the target-side transfer steps (§3.20)."
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed",
+        "pending"
+      ]
+    },
+    "package_digest": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "package_id": {
+      "type": "string",
+      "pattern": "^pkg_"
+    },
+    "purpose": {
+      "enum": [
+        "transfer",
+        "copy"
+      ],
+      "description": "transfer: exclusive ownership moves to the target; copy: an independent copy (MAK-0010 §3.20.1)."
+    },
+    "identity_mode": {
+      "enum": [
+        "preserve",
+        "rehome"
+      ]
+    },
+    "authenticity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result",
+        "policy",
+        "accepted_unauthenticated"
+      ],
+      "properties": {
+        "result": {
+          "enum": [
+            "verified",
+            "unsigned",
+            "untrusted",
+            "invalid"
+          ]
+        },
+        "policy": {
+          "enum": [
+            "verified_or_origin_verified",
+            "verified_only"
+          ],
+          "description": "Signature policy in effect (MAK-0010 §3.9.5)."
+        },
+        "kid": {
+          "type": "string"
+        },
+        "origin_verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "result"
+          ],
+          "description": "Independent origin verification of an unsigned or untrusted package (MAK-0010 §3.9.6).",
+          "properties": {
+            "result": {
+              "enum": [
+                "not_required",
+                "verified",
+                "not_provided",
+                "mismatch"
+              ]
+            },
+            "statement": {
+              "type": "string",
+              "description": "The actor's statement of how the expected digest was obtained, recorded as given."
+            },
+            "exporter_principal_id": {
+              "$ref": "common.schema.json#/$defs/principalId",
+              "description": "The exporting owner who confirmed the digest; must equal the manifest's exported_by (MAK-0010 §3.9.6)."
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "result": {
+                    "const": "verified"
+                  }
+                },
+                "required": [
+                  "result"
+                ]
+              },
+              "then": {
+                "required": [
+                  "result",
+                  "statement",
+                  "exporter_principal_id"
+                ]
+              },
+              "description": "A verified origin records the statement and the confirming exporter."
+            }
+          ]
+        },
+        "accepted_unauthenticated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "format_version": {
+      "type": "string"
+    },
+    "protocol_release": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$",
+      "description": "The exporter's protocol release from the manifest (MAK-0010 §3.13.6)."
+    },
+    "skipped_features": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+        "description": "Feature name (MAK-0010 §3.13). Defined in this revision: client-policies, oauth-clients, mak0009-resources, mak0009-rules, mak0009-org-knowledge. Later revisions may add names, so importers must not reject an unknown name by schema: they apply §3.13.2."
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_organization_id",
+        "projects"
+      ],
+      "properties": {
+        "target_organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "create_organization": {
+          "type": "boolean"
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source_project_id",
+              "target_project_id",
+              "status",
+              "records",
+              "lineages",
+              "resolutions",
+              "open_conflicts",
+              "integrity_errors"
+            ],
+            "properties": {
+              "source_project_id": {
+                "$ref": "common.schema.json#/$defs/projectId"
+              },
+              "target_project_id": {
+                "$ref": "common.schema.json#/$defs/projectId"
+              },
+              "status": {
+                "enum": [
+                  "active",
+                  "archived"
+                ]
+              },
+              "records": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "lineages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resolutions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "open_conflicts": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/conflictId"
+                }
+              },
+              "integrity_errors": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "conflict_id_map": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "target"
+                  ],
+                  "properties": {
+                    "source": {
+                      "$ref": "common.schema.json#/$defs/conflictId"
+                    },
+                    "target": {
+                      "$ref": "common.schema.json#/$defs/conflictId"
+                    }
+                  }
+                }
+              },
+              "knowledge_sha256": {
+                "$ref": "common.schema.json#/$defs/sha256",
+                "description": "Recomputed knowledge digest (MAK-0010 §3.18)."
+              },
+              "resolution_id_map": {
+                "type": "array",
+                "description": "Copy imports: original and new resolution identifiers (MAK-0010 §3.6.7).",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "target"
+                  ],
+                  "properties": {
+                    "source": {
+                      "$ref": "common.schema.json#/$defs/resolutionId"
+                    },
+                    "target": {
+                      "$ref": "common.schema.json#/$defs/resolutionId"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "principal_map": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source_principal_id",
+              "mapping"
+            ],
+            "properties": {
+              "source_principal_id": {
+                "$ref": "common.schema.json#/$defs/principalId"
+              },
+              "mapping": {
+                "enum": [
+                  "unmapped",
+                  "existing",
+                  "new_deactivated"
+                ]
+              },
+              "target_principal_id": {
+                "$ref": "common.schema.json#/$defs/principalId"
+              }
+            }
+          }
+        },
+        "access_plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "grants_proposed",
+            "grants_applied"
+          ],
+          "properties": {
+            "grants_proposed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "grants_applied": {
+              "const": 0,
+              "description": "An import never applies a grant (§3.7.2)."
+            },
+            "client_policies_proposed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "client_policies_applied": {
+              "const": 0
+            }
+          }
+        },
+        "client_map": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source_client_id",
+              "mapping"
+            ],
+            "properties": {
+              "source_client_id": {
+                "$ref": "common.schema.json#/$defs/nonEmptyString"
+              },
+              "mapping": {
+                "enum": [
+                  "unmapped",
+                  "self",
+                  "re_registered"
+                ]
+              },
+              "target_client_id": {
+                "$ref": "common.schema.json#/$defs/nonEmptyString"
+              }
+            }
+          },
+          "description": "OAuth client mapping (MAK-0010 §3.16.2)."
+        },
+        "audit_events": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Audit history events to archive (MAK-0010 §3.10.5)."
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result",
+        "checks"
+      ],
+      "description": "Post-import validation (MAK-0010 §3.18.4). Imports only.",
+      "properties": {
+        "result": {
+          "enum": [
+            "passed",
+            "failed",
+            "not_run"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "check",
+              "result"
+            ],
+            "properties": {
+              "check": {
+                "enum": [
+                  "records",
+                  "resolutions",
+                  "access_configuration",
+                  "audit_history",
+                  "knowledge_digest"
+                ]
+              },
+              "result": {
+                "enum": [
+                  "passed",
+                  "failed"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z_]+$",
+            "examples": [
+              "limits_exceeded",
+              "container_invalid",
+              "integrity_failed",
+              "authenticity_failed",
+              "authenticity_not_accepted",
+              "origin_not_verified",
+              "unsupported_format_version",
+              "unsupported_protocol_release",
+              "unsupported_feature",
+              "package_invalid",
+              "secret_material_present",
+              "identity_unavailable",
+              "identity_collision",
+              "already_imported",
+              "knowledge_digest_mismatch",
+              "precheck_required",
+              "post_import_validation_failed",
+              "access_denied",
+              "operation_pending",
+              "internal_error",
+              "integrity_finding_reproduced",
+              "external_reference_unresolved",
+              "optional_feature_skipped",
+              "vendor_field_dropped",
+              "effective_rules_differ",
+              "audit_events_withheld"
+            ]
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/nonEmptyString"
+          },
+          "path": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/nonEmptyString"
+            }
+          }
+        }
+      }
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "awaiting_cutover",
+        "completed",
+        "failed",
+        "cancelled",
+        "rolled_back",
+        "retired"
+      ],
+      "description": "Import record state after this operation (MAK-0010 §3.17.2). Not for a dry-run."
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sha256",
+        "direction"
+      ],
+      "description": "A migration receipt this operation issued or verified (MAK-0010 §3.20.9).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "target_ready",
+            "source_retired",
+            "target_cancelled",
+            "target_retired"
+          ]
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "direction": {
+          "enum": [
+            "issued",
+            "accepted"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "findings": {
+            "contains": {
+              "properties": {
+                "severity": {
+                  "const": "error"
+                }
+              },
+              "required": [
+                "severity"
+              ]
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "findings": {
+            "items": {
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "warning",
+                    "info"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "A failed report carries at least one error; any other carries none."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "dry_run"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "required": [
+          "dry_run_id"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "import_id"
+              ]
+            },
+            {
+              "required": [
+                "validation"
+              ]
+            },
+            {
+              "required": [
+                "state"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "import_id"
+        ]
+      },
+      "description": "A dry-run has a dry_run_id and no import_id or validation; an import has an import_id."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "import"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "dry_run_id",
+          "validation"
+        ],
+        "properties": {
+          "validation": {
+            "properties": {
+              "result": {
+                "const": "passed"
+              }
+            }
+          }
+        }
+      },
+      "description": "A succeeded import executed a dry-run and passed post-import validation."
+    },
+    {
+      "if": {
+        "properties": {
+          "authenticity": {
+            "properties": {
+              "result": {
+                "enum": [
+                  "unsigned",
+                  "untrusted"
+                ]
+              },
+              "accepted_unauthenticated": {
+                "const": true
+              }
+            },
+            "required": [
+              "result",
+              "accepted_unauthenticated"
+            ]
+          }
+        },
+        "required": [
+          "authenticity"
+        ]
+      },
+      "then": {
+        "properties": {
+          "authenticity": {
+            "required": [
+              "origin_verification"
+            ]
+          }
+        }
+      },
+      "description": "Accepting an unsigned or untrusted package records its origin verification."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "import"
+          },
+          "outcome": {
+            "const": "succeeded"
+          },
+          "purpose": {
+            "const": "transfer"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome",
+          "purpose"
+        ]
+      },
+      "then": {
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "const": "awaiting_cutover"
+          }
+        }
+      },
+      "description": "A succeeded transfer import waits for cutover, invisible (§3.20.3)."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "import"
+          },
+          "outcome": {
+            "const": "succeeded"
+          },
+          "purpose": {
+            "const": "copy"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome",
+          "purpose"
+        ]
+      },
+      "then": {
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "const": "completed"
+          }
+        }
+      },
+      "description": "A succeeded copy import is completed and visible (§3.20.10)."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "enum": [
+              "activate",
+              "cancel",
+              "target_retire"
+            ]
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "purpose": {
+            "const": "transfer"
+          }
+        }
+      },
+      "description": "The target-side transfer steps apply to transfers only and report the resulting state."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "activate"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "state",
+          "receipt"
+        ],
+        "properties": {
+          "state": {
+            "const": "completed"
+          },
+          "receipt": {
+            "properties": {
+              "kind": {
+                "const": "source_retired"
+              },
+              "direction": {
+                "const": "accepted"
+              }
+            }
+          }
+        }
+      },
+      "description": "Activation verified a source_retired receipt (§3.20.4)."
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "const": "transfer"
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "plan": {
+            "properties": {
+              "projects": {
+                "items": {
+                  "not": {
+                    "required": [
+                      "resolution_id_map"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "A transfer keeps resolution identifiers (§3.6.7)."
+    }
+  ],
+  "patternProperties": {
+    "^x_[a-z0-9]+_[a-z0-9_]+$": {}
+  }
+}

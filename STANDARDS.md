@@ -22,6 +22,7 @@ standard is proposed and approved.
 | MAK-0007 | Registry API Contract | Draft (In Progress) | [standards/MAK-0007.md](standards/MAK-0007.md) |
 | MAK-0008 | MCP Binding and Authorization | Draft | [standards/MAK-0008.md](standards/MAK-0008.md) |
 | MAK-0009 | Knowledge Scopes, Resources and Rule Inheritance | Draft | [standards/MAK-0009.md](standards/MAK-0009.md) |
+| MAK-0010 | Portable Export and Import *(proposed for v0.4; number provisional)* | Draft | [standards/MAK-0010.md](standards/MAK-0010.md) |
 
 MAK-0004 and MAK-0005 each contain a normative **Part A** (governed
 project records and subject conflicts) and a **Part B** template whose

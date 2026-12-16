@@ -1,0 +1,610 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/talvikai/mak4i-protocol/main/schemas/export-report.schema.json",
+  "title": "Export report",
+  "description": "Result of an export precheck or an export (MAK-0010 §3.12.2). Never contains record content or secrets.",
+  "x-mak4i-schema-version": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "operation",
+    "outcome",
+    "precheck_id",
+    "scope",
+    "purpose",
+    "source",
+    "actor",
+    "findings",
+    "created_at"
+  ],
+  "properties": {
+    "operation": {
+      "enum": [
+        "export_precheck",
+        "export",
+        "source_retire",
+        "source_cancel",
+        "source_reinstate"
+      ],
+      "description": "export_precheck and export (MAK-0010 §3.1.4); the source-side transfer steps (§3.20)."
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed"
+      ]
+    },
+    "precheck_id": {
+      "type": "string",
+      "pattern": "^xpc_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "The precheck's own identifier; for an export, the precheck it executed (MAK-0010 §3.1.4)."
+    },
+    "export_id": {
+      "type": "string",
+      "pattern": "^exp_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Present for an export; absent for a precheck."
+    },
+    "scope": {
+      "enum": [
+        "organization",
+        "project"
+      ]
+    },
+    "purpose": {
+      "enum": [
+        "transfer",
+        "copy"
+      ],
+      "description": "transfer: exclusive ownership moves to the target; copy: an independent copy (MAK-0010 §3.20.1)."
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization_id"
+      ],
+      "properties": {
+        "organization_id": {
+          "$ref": "common.schema.json#/$defs/organizationId"
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/projectId"
+        }
+      }
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal_id"
+      ],
+      "description": "The acting human owner of the source organization (MAK-0010 §3.1.2). Never the operator, never an agent.",
+      "properties": {
+        "principal_id": {
+          "$ref": "common.schema.json#/$defs/principalId"
+        }
+      }
+    },
+    "precheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pending_operations",
+        "estimated_bytes",
+        "valid_until"
+      ],
+      "properties": {
+        "pending_operations": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Pending operations that the export will settle (§3.4.7)."
+        },
+        "estimated_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "valid_until": {
+          "$ref": "common.schema.json#/$defs/timestamp",
+          "description": "At most 24 hours after the precheck (§3.1.4)."
+        }
+      }
+    },
+    "freeze": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "set_at",
+        "generation"
+      ],
+      "description": "The migration-scope freeze (MAK-0010 §3.14).",
+      "properties": {
+        "scope": {
+          "enum": [
+            "organization",
+            "project"
+          ]
+        },
+        "set_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "captured_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "released_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Freeze generation that fenced this export (MAK-0010 §3.14.5)."
+        },
+        "held_at": {
+          "$ref": "common.schema.json#/$defs/timestamp",
+          "description": "A transfer's freeze became its hold (§3.20.2)."
+        }
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package_id",
+        "package_digest",
+        "bytes",
+        "projects",
+        "records",
+        "audit_events"
+      ],
+      "properties": {
+        "package_id": {
+          "type": "string",
+          "pattern": "^pkg_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "package_digest": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "projects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "records": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "audit_events": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z_]+$",
+            "examples": [
+              "access_denied",
+              "precheck_required",
+              "operation_pending",
+              "drain_timeout",
+              "settle_failed",
+              "snapshot_invalidated",
+              "freeze_expired",
+              "limits_exceeded",
+              "internal_error",
+              "audit_events_withheld"
+            ]
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/nonEmptyString"
+          },
+          "path": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/nonEmptyString"
+            }
+          }
+        }
+      }
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "transfer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "description": "Source-side transfer state (MAK-0010 §3.17.1, §3.20). Transfers only.",
+      "properties": {
+        "state": {
+          "enum": [
+            "held",
+            "invalidated",
+            "retired",
+            "cancelled",
+            "reinstated"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "description": "The owner's reason for a cancellation or reinstatement."
+        },
+        "receipt_accepted_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "SHA-256 of the receipt this step verified (target_ready, target_cancelled or target_retired)."
+        },
+        "receipt_issued_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "SHA-256 of the source_retired receipt this step issued."
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "project"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "source": {
+            "required": [
+              "organization_id",
+              "project_id"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "source": {
+            "not": {
+              "required": [
+                "project_id"
+              ]
+            }
+          }
+        }
+      },
+      "description": "A project export names its project."
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "findings": {
+            "contains": {
+              "properties": {
+                "severity": {
+                  "const": "error"
+                }
+              },
+              "required": [
+                "severity"
+              ]
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "findings": {
+            "items": {
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "warning",
+                    "info"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "A failed report carries at least one error; any other carries none."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "export_precheck"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "export_id"
+              ]
+            },
+            {
+              "required": [
+                "freeze"
+              ]
+            },
+            {
+              "required": [
+                "package"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "export_id"
+        ]
+      },
+      "description": "A precheck sets no freeze and produces no package; an export has an export_id."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "export_precheck"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "precheck"
+        ]
+      },
+      "description": "A succeeded precheck reports what it checked."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "export"
+          },
+          "outcome": {
+            "const": "succeeded"
+          },
+          "purpose": {
+            "const": "copy"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome",
+          "purpose"
+        ]
+      },
+      "then": {
+        "required": [
+          "freeze",
+          "package"
+        ],
+        "not": {
+          "required": [
+            "transfer"
+          ]
+        },
+        "properties": {
+          "freeze": {
+            "required": [
+              "scope",
+              "set_at",
+              "generation",
+              "captured_at",
+              "released_at"
+            ],
+            "not": {
+              "required": [
+                "held_at"
+              ]
+            }
+          }
+        }
+      },
+      "description": "A succeeded copy export captured under a freeze that was released, and produced a package."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "export"
+          },
+          "outcome": {
+            "const": "succeeded"
+          },
+          "purpose": {
+            "const": "transfer"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome",
+          "purpose"
+        ]
+      },
+      "then": {
+        "required": [
+          "freeze",
+          "package",
+          "transfer"
+        ],
+        "properties": {
+          "freeze": {
+            "required": [
+              "scope",
+              "set_at",
+              "generation",
+              "captured_at",
+              "held_at"
+            ],
+            "not": {
+              "required": [
+                "released_at"
+              ]
+            }
+          },
+          "transfer": {
+            "properties": {
+              "state": {
+                "const": "held"
+              }
+            }
+          }
+        }
+      },
+      "description": "A succeeded transfer export turned its freeze into a hold (§3.20.2)."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "enum": [
+              "source_retire",
+              "source_cancel",
+              "source_reinstate"
+            ]
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "required": [
+          "export_id",
+          "transfer"
+        ],
+        "properties": {
+          "purpose": {
+            "const": "transfer"
+          }
+        }
+      },
+      "description": "The transfer steps name their export and report the transfer state."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "source_retire"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "transfer": {
+            "required": [
+              "state",
+              "receipt_issued_sha256"
+            ],
+            "properties": {
+              "state": {
+                "const": "retired"
+              }
+            }
+          }
+        }
+      },
+      "description": "A succeeded retirement retires the source and issues a source_retired receipt (§3.20.4)."
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "source_reinstate"
+          },
+          "outcome": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "operation",
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "transfer": {
+            "required": [
+              "state",
+              "reason",
+              "receipt_accepted_sha256"
+            ],
+            "properties": {
+              "state": {
+                "const": "reinstated"
+              }
+            }
+          }
+        }
+      },
+      "description": "A reinstatement verified a target_cancelled or target_retired receipt, with a reason (§3.20.7)."
+    }
+  ],
+  "patternProperties": {
+    "^x_[a-z0-9]+_[a-z0-9_]+$": {}
+  }
+}
