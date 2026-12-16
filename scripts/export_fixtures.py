@@ -1619,8 +1619,10 @@ def check_cli_coverage() -> int:
     failures = 0
     for row in rows:
         cells = [c.strip() for c in row.strip("|").split("|")]
-        refs = re.findall(r"`(export-report|import-report|migration-admin-output)` \(`(operation|command): ([a-z_]+)`\)", cells[-1])
+        refs = re.findall(r"`(export-report|import-report|migration-admin-output)` \(`(operation|command): ([a-z_]+)`\)", cells[2])
         bad = [f"{n}:{v}" for n, k, v in refs if k != enums[n][0] or v not in enums[n][1]]
+        if len(cells) < 4 or cells[3] != "`error`":
+            bad.append("early-failure path is not `error` (error.schema.json)")
         ok = bool(refs) and not bad
         for n, _, v in refs:
             used[n].add(v)
@@ -1630,6 +1632,38 @@ def check_cli_coverage() -> int:
         missing = values - used[n]
         failures += bool(missing)
         print(f"{'PASS' if not missing else 'FAIL'}  cli: every {n} value is produced by some command" + (f" (unused: {sorted(missing)})" if missing else ""))
+    failures += check_cli_early_failures()
+    return failures
+
+
+def check_cli_early_failures() -> int:
+    """§3.21.3 failure rule (IM41): early failures are error.schema.json JSON, never a report with
+    invented metadata; unknown and inaccessible identifiers are indistinguishable."""
+    from jsonschema import Draft202012Validator
+    def validator(name):
+        return Draft202012Validator(json.loads((ROOT / "schemas" / f"{name}.schema.json").read_text()), registry=REG)
+    ex = ROOT / "schemas" / "examples"
+    err = validator("error")
+    failures = 0
+    def report(ok, label, why=""):
+        nonlocal failures
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  cli: {label}" + ("" if ok else f" ({why})"))
+    container = json.loads((ex / "error" / "valid-migration-container-invalid.json").read_text())
+    report(err.is_valid(container) and container["error"]["reason"] == "container_invalid"
+           and set(container["error"]) <= {"code", "message", "retryable", "reason", "correlation_id"},
+           "malformed package on dry-run returns error JSON (container_invalid)", "not a conforming error object")
+    unknown = (ex / "error" / "valid-migration-unknown-import-id.json").read_bytes()
+    hidden = (ex / "error" / "valid-migration-inaccessible-import-id.json").read_bytes()
+    report(err.is_valid(json.loads(unknown)) and unknown == hidden and json.loads(unknown)["error"]["code"] == "not_found",
+           "unknown and inaccessible import_id return identical error JSON", "responses differ or do not conform")
+    fake = json.loads((ex / "import-report" / "invalid-failed-dry-run-without-package-metadata.json").read_text())
+    missing = {e.message.split("'")[1] for e in validator("import-report").iter_errors(fake) if e.validator == "required"}
+    report({"package_digest", "package_id", "purpose", "authenticity"} <= missing,
+           "dry-run report without known package metadata is rejected", f"missing-field errors: {sorted(missing)}")
+    normal = json.loads((ex / "import-report" / "valid-failed-integrity.json").read_text())
+    report(validator("import-report").is_valid(normal) and normal["outcome"] == "failed",
+           "failure after the manifest is read is a failed import report", "not a valid failed report")
     return failures
 
 

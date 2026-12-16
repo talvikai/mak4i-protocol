@@ -1,0 +1,13 @@
+{
+  "dry_run_id": "dry_5e2b8c10-3a4f-4b6d-9e7f-0a1b2c3d4e5f",
+  "operation": "dry_run",
+  "outcome": "failed",
+  "identity_mode": "preserve",
+  "findings": [
+    {
+      "severity": "error",
+      "code": "container_invalid",
+      "message": "manifest.json is missing."
+    }
+  ]
+}

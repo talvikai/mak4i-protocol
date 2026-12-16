@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "validation_error",
+    "message": "The package could not be read as a migration package.",
+    "retryable": false,
+    "reason": "container_invalid",
+    "correlation_id": "evt_3d91a0c7"
+  }
+}

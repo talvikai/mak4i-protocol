@@ -189,6 +189,7 @@ Sources: `mak-0010-independent-review-fe6758d` (follow-ups 1–4) and
 | Round 6, M1 (IM22 vs §3.6.7/IM40; §3.15.2): IM22 still rejected any existing package resolution ID except a same-instance transfer; generated-collision disclosure not masked | Medium | IM22 limited to transfers; copies check generated identifiers only. A generated collision follows §3.15.2: owner sees `identity_unavailable` (detail only inside the owner's own organization), operator sees `identity_collision` with identifier and organization | §3.6.7; CONFORMANCE IM22, IM40 | `receipts:` same-instance copy valid; forced generated collision as owner, as operator, inside the owner's own organization |
 | Round 6, M2 (`export_fixtures.py` `TargetModel.activate`): single-field changes to `transfer_id`, `export_id` or `projects[0].knowledge_sha256` still activated | Medium | The model compares every binding field (expected issuer instance from the receiver's record, transfer, export, package digest, `import_id`, ready receipt, source and target scopes) and the exact project tuples (no missing or duplicate entries); refusal leaves state unchanged and the genuine receipt still activates. §3.20.9 states the complete comparison | §3.20.9; `scripts/export_fixtures.py` | IM28; nine single-field activation negatives plus a duplicate-entry retirement negative; mutation check: removing each comparison makes its scenarios fail |
 | Round 6, M3 (§3.21.3): every operation must emit a schema report, but rollback, access application, mapping, exception administration, status and audit queries had no operation value | Medium | §3.21.3 names, per command, the schema and `operation`/`command` value. New schema `migration-admin-output` for queries (`export_freezes`, `audit_read`, `import_status`) and administrative operations (`exception_grant`, `exception_revoke`, `import_map`, `import_apply_access`, `import_rollback`), distinguished by `category`. Failures: same output with `outcome: failed` and an error finding, or `error.schema.json` before authentication; non-zero exit | §3.21.3; `migration-admin-output.schema.json` | IM41; `cli:` coverage check (every row names an existing value; every value produced); 8 valid and 7 invalid examples |
+| Round 7, M3 residual (§3.12.2, §3.21.3): a dry-run that fails before the manifest is read had to emit `import-report`, whose required package digest, identifier, purpose and authenticity cannot yet be known (Codex NO-GO at 981dca8; H1, M1, M2 closed) | Medium | A report is written only when every required field is known truthfully. Earlier failures, even after authentication, return `error.schema.json` JSON with no placeholder values: malformed package (`validation_error`, reason `container_invalid`), unknown or inaccessible identifier (`not_found`, identical body, §3.15.2), access denied before report metadata exists (`access_denied`); non-zero exit. The §3.21.3 table gains a normative early-failure column | §3.12.2, §3.21.3 | IM41; `cli:` every row's early-failure path is `error`; malformed-package error example conforms; unknown and inaccessible responses byte-identical; dry-run report without package metadata rejected (`invalid-failed-dry-run-without-package-metadata.json`); normal failed report after the manifest is read (`valid-failed-integrity.json`). Mutation checks: differing unknown/inaccessible bodies and a row without `error` each fail |
 | Round 5 narrowings (cancellation before readiness issues no receipt; reports reference receipts by SHA-256) | — | Accepted by Codex (`mak-0010-pr20-round5-response-3ce58ce`) | §3.20.6, §3.12.2 | — |
 | Keep optional profile, preserve legacy IDs, test fresh assignment separately, no dependency on Reference migration | — | Unchanged and confirmed: profile optional; legacy fixture `valid/project-legacy-v0.3`; MAK-0010 adds no tool | §1, §3.13.4 | IM13 |
 
@@ -227,8 +228,8 @@ Sources: `mak-0010-independent-review-fe6758d` (follow-ups 1–4) and
 - `python scripts/export_fixtures.py check`: 116 of 116 pass, namely
   32 fixtures (8 valid, 24 invalid), 5 RFC 8785 canonical vectors,
   13 digest vectors, 9 digest relations, 7 audit selection checks,
-  30 receipt/collision scenarios (rounds 5 and 6) and 20 CLI output
-  coverage checks (round 6). Each new invalid example fails on its
+  30 receipt/collision scenarios (rounds 5 and 6) and 24 CLI output
+  coverage checks (rounds 6 and 7). Each new invalid example fails on its
   intended field. Mutation checks: removing the binding-field
   comparison, the project-tuple comparison, the duplicate-entry check,
   the client-mapping check, the intersection, or the application of
@@ -258,8 +259,10 @@ to support it.
 | Final independent verification of the r0.3 deltas | Codex | done: changes requested (c55291e) |
 | Round-5 corrections | Claude | done (3ce58ce) |
 | Re-verification of the round-5 corrections | Codex | done: NO-GO, H1 and M1–M3 (3ce58ce) |
-| Round-6 corrections | Claude | done (this commit) |
-| Re-verification of the round-6 corrections | Codex | 0.5 |
+| Round-6 corrections | Claude | done (981dca8) |
+| Re-verification of the round-6 corrections | Codex | done: H1, M1, M2 closed; NO-GO on M3 residual (981dca8) |
+| Round-7 correction (M3 residual) | Claude | done (this commit) |
+| Re-verification of the round-7 correction | Codex | 0.25 |
 | Owner approval, then merge and v0.4 tag only on explicit approval | Owner | — |
 
 **Reference implementation: deferred indefinitely.** No plan, scope or
@@ -287,7 +290,7 @@ the diff of this round rather than from this record:
 ## 10. Remaining blockers and gates
 
 **Blocking protocol approval:**
-1. Codex's re-verification of the round-6 corrections (H1, M1–M3; to be requested in Talvik MAK4I).
+1. Codex's re-verification of the round-7 correction (M3 residual: early failures as `error.schema.json`; to be requested in Talvik MAK4I).
 2. The owner's acceptance of MAK-0010 r0.3.
 
 **Not blocking:**

@@ -61,7 +61,11 @@ Decision record: [docs/MAK-0010_CHANGE_PROPOSAL.md](docs/MAK-0010_CHANGE_PROPOSA
   identity) (review corrections of 2026-12-16). New
   `migration-admin-output` for the CLI's queries and administrative
   operations (freeze status, scope audit, import status, export
-  exceptions, mapping, access application, copy rollback).
+  exceptions, mapping, access application, copy rollback). A report is
+  written only when its required fields are known; earlier failures
+  (malformed package, unknown or inaccessible identifier, access denied)
+  return `error.schema.json` JSON, identical for unknown and inaccessible
+  identifiers.
   `error.schema.json` lists the new reasons.
 - **Amendments** (additive):
   - MAK-0004 §A4.1 and §A7.6 (`rehome` conflict identifiers;
